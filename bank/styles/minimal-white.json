@@ -1,0 +1,271 @@
+{
+ "id": "minimal-white",
+ "name": "Metal Type",
+ "summary": "Words made of the product. A pure white page where giant Poppins words are cut out of the product's own brushed metal, black heavy stacks, the product pinned as clean cards, whip cuts that carry the page and a tracked black wordmark.",
+ "fits": [
+  "tech",
+  "audio",
+  "home",
+  "design",
+  "premium",
+  "clean"
+ ],
+ "music": {
+  "mood": [
+   "electronic",
+   "minimal",
+   "house",
+   "bright"
+  ],
+  "energy": "mid",
+  "stop": "at_end"
+ },
+ "look": {
+  "ground": "#FFFFFF",
+  "ink": "#101010",
+  "grain": 0,
+  "vignette": 0.01
+ },
+ "type": {
+  "display": {
+   "family": "Poppins",
+   "weight": 900,
+   "tracking": "-0.04em"
+  },
+  "body": {
+   "family": "Poppins",
+   "weight": 600,
+   "tracking": "-0.01em"
+  },
+  "mono": {
+   "family": "Poppins",
+   "weight": 500,
+   "tracking": "0.3em"
+  }
+ },
+ "roles": {
+  "hook": {
+   "face": "display",
+   "size": "l",
+   "case": "upper",
+   "cls": ""
+  },
+  "word": {
+   "face": "display",
+   "size": "fill",
+   "case": "upper",
+   "cls": ""
+  },
+  "brand": {
+   "face": "display",
+   "size": "fill",
+   "case": "upper",
+   "cls": ""
+  },
+  "tag": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper",
+   "cls": ""
+  },
+  "line": {
+   "face": "display",
+   "size": "l",
+   "case": "upper",
+   "cls": ""
+  },
+  "date": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper",
+   "cls": ""
+  }
+ },
+ "sequence": [
+  {
+   "slot": "solid:ground",
+   "units": 0.8,
+   "move": "still",
+   "text": [
+    {
+     "role": "hook",
+     "fx": "rise",
+     "pos": 430,
+     "stack": true,
+     "leading": 0.9,
+     "step": 0.14,
+     "color": "ink",
+     "exit": "outUp",
+     "opts": {
+      "len": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "slot": "detail-b",
+   "units": 1.0,
+   "in": "whip",
+   "in_opts": {
+    "dir": "up"
+   },
+   "move": "push",
+   "move_opts": {
+    "from": 0.55,
+    "to": 0.79,
+    "ease": "none"
+   },
+   "fx": [
+    "punch@0.3"
+   ]
+  },
+  {
+   "slot": "solid:ground",
+   "units": 0.8,
+   "in": "cut",
+   "move": "still",
+   "needs": [
+    "word"
+   ],
+   "text": [
+    {
+     "role": "word",
+     "fx": "riseChars",
+     "pos": 520,
+     "fill": "detail-b",
+     "lift": 1.35,
+     "exit": "outUp",
+     "opts": {
+      "len": 0.6,
+      "stagger": 0.05
+     }
+    },
+    {
+     "role": "tag",
+     "fx": "track",
+     "pos": 800,
+     "color": "ink",
+     "delay": 0.5
+    }
+   ],
+   "fx": [
+    "punch@0.02"
+   ]
+  },
+  {
+   "slot": "hero",
+   "units": 1.0,
+   "in": "whip",
+   "in_opts": {
+    "dir": "up"
+   },
+   "move": "push",
+   "move_opts": {
+    "from": 0.5,
+    "to": 0.74,
+    "ease": "none"
+   },
+   "fx": [
+    "punch@0.3"
+   ]
+  },
+  {
+   "slot": "solid:ground",
+   "units": 0.8,
+   "in": "cut",
+   "move": "still",
+   "needs": [
+    "line"
+   ],
+   "text": [
+    {
+     "role": "line",
+     "fx": "rise",
+     "pos": 430,
+     "stack": true,
+     "leading": 0.9,
+     "step": 0.14,
+     "color": "ink",
+     "exit": "outUp",
+     "opts": {
+      "len": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "slot": "alt",
+   "units": 1.0,
+   "in": "whip",
+   "in_opts": {
+    "dir": "up"
+   },
+   "move": "push",
+   "move_opts": {
+    "from": 0.55,
+    "to": 0.79,
+    "ease": "none"
+   },
+   "fx": [
+    "punch@0.3"
+   ]
+  },
+  {
+   "slot": "silhouette",
+   "units": 1.0,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 0.5,
+    "to": 0.74,
+    "ease": "none"
+   },
+   "fx": [
+    "punch@0.02"
+   ]
+  },
+  {
+   "slot": "solid:ground",
+   "units": 0.8,
+   "in": "whip",
+   "in_opts": {
+    "dir": "up"
+   },
+   "move": "still",
+   "text": [
+    {
+     "role": "brand",
+     "fx": "riseChars",
+     "pos": 520,
+     "fill": "detail-b",
+     "lift": 1.35,
+     "opts": {
+      "len": 0.6,
+      "stagger": 0.06
+     }
+    },
+    {
+     "role": "date",
+     "fx": "track",
+     "pos": 800,
+     "color": "ink",
+     "delay": 0.5
+    }
+   ]
+  }
+ ],
+ "end": {
+  "in": "cut",
+  "fn": "track",
+  "bg": "ground",
+  "color": "#101010",
+  "face": "display",
+  "size": "l",
+  "tracking": "0.08em",
+  "case": "upper",
+  "line": false,
+  "hold": 2.8,
+  "sfx": "impact",
+  "riser": true
+ }
+}

@@ -1,0 +1,513 @@
+{
+ "id": "speed-ramp",
+ "name": "Speed Ramp",
+ "summary": "Automotive speed. Desaturated steel grade, a big orange KM/H readout that grows and climbs 100 to 300 while the disc spins faster and the cuts get shorter, whips and stretches, flash-lit blink cuts, then the number stamps in as the flash reveal.",
+ "fits": [
+  "automotive",
+  "sport",
+  "gadget",
+  "performance",
+  "launch"
+ ],
+ "music": {
+  "mood": [
+   "edm",
+   "electronic",
+   "techno",
+   "arpeggio"
+  ],
+  "energy": "high",
+  "stop": "at_end"
+ },
+ "look": {
+  "ground": "#07080A",
+  "ink": "#E9ECEF",
+  "grain": 0.07,
+  "vignette": 0.9,
+  "letterbox": false,
+  "grade": {
+   "tint": "#C9D6E2",
+   "level": 0.3
+  },
+  "plate_filter": "brightness(1.3) contrast(1.35) grayscale(0.6)"
+ },
+ "type": {
+  "display": {
+   "family": "Oswald",
+   "weight": 700,
+   "tracking": "0.06em"
+  },
+  "body": {
+   "family": "Oswald",
+   "weight": 400,
+   "tracking": "0.22em"
+  },
+  "mono": {
+   "family": "IBM Plex Mono",
+   "weight": 400,
+   "tracking": "0.3em"
+  }
+ },
+ "roles": {
+  "hook": {
+   "face": "mono",
+   "size": "s",
+   "case": "upper"
+  },
+  "word": {
+   "face": "display",
+   "size": "fill",
+   "case": "upper"
+  },
+  "tag": {
+   "face": "mono",
+   "size": "s",
+   "case": "upper"
+  },
+  "line": {
+   "face": "body",
+   "size": "s",
+   "case": "upper"
+  },
+  "gauge": {
+   "face": "display",
+   "size": "xxl",
+   "case": "upper",
+   "color": "accent"
+  },
+  "unit": {
+   "face": "mono",
+   "size": "s",
+   "case": "upper",
+   "color": "ink"
+  }
+ },
+ "sequence": [
+  {
+   "slot": "detail-b",
+   "units": 3.0,
+   "move": "spin",
+   "move_opts": {
+    "from": 0,
+    "to": 80,
+    "s0": 1.25,
+    "s1": 1.6,
+    "ease": "power3.in"
+   },
+   "text": [
+    {
+     "role": "hook",
+     "fx": "scramble",
+     "pos": 330,
+     "stack": true,
+     "leading": 1.25,
+     "step": 0.12,
+     "delay": 0.0,
+     "exit": "outBlur",
+     "opts": {
+      "len": 0.9
+     }
+    },
+    {
+     "role": "gauge",
+     "literal": "100",
+     "fx": "count",
+     "size": "l",
+     "pos": 600,
+     "delay": 0.4,
+     "opts": {
+      "from": 100,
+      "to": 120,
+      "len": 3.2
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "riseChars",
+     "pos": 800,
+     "delay": 0.4
+    }
+   ],
+   "fx": [
+    "streak@0.92"
+   ]
+  },
+  {
+   "slot": "detail-a",
+   "units": 2.0,
+   "in": "whip",
+   "in_opts": {
+    "dir": "right"
+   },
+   "move": "pan",
+   "move_opts": {
+    "dir": "right",
+    "amt": 800,
+    "scale": 1.35,
+    "ease": "power3.in"
+   },
+   "filter": "brightness(5) contrast(1.1) grayscale(0.6)",
+   "text": [
+    {
+     "role": "gauge",
+     "literal": "120",
+     "fx": "count",
+     "size": "xl",
+     "pos": 560,
+     "delay": -0.27,
+     "opts": {
+      "from": 120,
+      "to": 160,
+      "len": 2.4
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "stamp",
+     "pos": 800,
+     "delay": -0.27
+    }
+   ],
+   "fx": [
+    "streak@0.7",
+    "shake@0.9"
+   ]
+  },
+  {
+   "slot": "blur:detail-b",
+   "units": 1.2,
+   "in": "stretch",
+   "move": "push",
+   "move_opts": {
+    "from": 1.0,
+    "to": 1.7,
+    "ease": "power3.in"
+   },
+   "filter": "brightness(1.9) contrast(1.25) grayscale(0.6)",
+   "needs": [
+    "word"
+   ],
+   "text": [
+    {
+     "role": "word",
+     "fx": "stretch",
+     "pos": 420,
+     "exit": "outBlur",
+     "opts": {
+      "len": 0.45
+     }
+    }
+   ],
+   "fx": [
+    "shake@0.15"
+   ]
+  },
+  {
+   "slot": "clip-a",
+   "units": 1.5,
+   "in": "zoomThrough",
+   "move": "push",
+   "move_opts": {
+    "from": 1.0,
+    "to": 1.18
+   },
+   "fallback": "alt",
+   "text": [
+    {
+     "role": "gauge",
+     "literal": "160",
+     "fx": "count",
+     "size": "xl",
+     "pos": 560,
+     "delay": -0.36,
+     "opts": {
+      "from": 160,
+      "to": 230,
+      "len": 2.0
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "riseChars",
+     "pos": 800,
+     "delay": -0.36
+    }
+   ]
+  },
+  {
+   "slot": "alt",
+   "units": 1.0,
+   "in": "whip",
+   "in_opts": {
+    "dir": "right"
+   },
+   "move": "spin",
+   "move_opts": {
+    "from": -70,
+    "to": 0,
+    "s0": 1.6,
+    "s1": 1.15,
+    "ease": "expo.out"
+   },
+   "fx": [
+    "shake@0.12",
+    "streak@0.3"
+   ]
+  },
+  {
+   "slot": "silhouette",
+   "units": 1.0,
+   "in": "stretch",
+   "move": "ramp",
+   "move_opts": {
+    "from": 1.7
+   },
+   "filter": "brightness(1.8) contrast(1.3) grayscale(0.6)",
+   "text": [
+    {
+     "role": "gauge",
+     "literal": "230",
+     "fx": "count",
+     "size": "xxl",
+     "pos": 440,
+     "delay": -0.26,
+     "opts": {
+      "from": 230,
+      "to": 260,
+      "len": 1.1
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "riseChars",
+     "pos": 790,
+     "delay": -0.26
+    }
+   ]
+  },
+  {
+   "slot": "detail-b",
+   "units": 0.4,
+   "in": "cut",
+   "move": "spin",
+   "move_opts": {
+    "from": -110,
+    "to": 0,
+    "s0": 1.7,
+    "s1": 1.3,
+    "ease": "expo.out"
+   },
+   "text": [
+    {
+     "role": "gauge",
+     "literal": "260",
+     "fx": "count",
+     "size": "xxl",
+     "pos": 440,
+     "delay": 0.0,
+     "opts": {
+      "from": 260,
+      "to": 280,
+      "len": 0.45
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "stamp",
+     "pos": 790,
+     "delay": 0.0
+    }
+   ],
+   "fx": [
+    "flash@0.0",
+    "shake@0.0"
+   ]
+  },
+  {
+   "slot": "silhouette",
+   "units": 0.4,
+   "in": "cut",
+   "move": "ramp",
+   "move_opts": {
+    "from": 2.0
+   },
+   "filter": "brightness(1.8) contrast(1.3) grayscale(0.6)",
+   "text": [
+    {
+     "role": "gauge",
+     "literal": "280",
+     "fx": "count",
+     "size": "xxl",
+     "pos": 440,
+     "delay": 0.0,
+     "opts": {
+      "from": 280,
+      "to": 290,
+      "len": 0.45
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "stamp",
+     "pos": 790,
+     "delay": 0.0
+    }
+   ],
+   "fx": [
+    "flash@0.0",
+    "shake@0.0"
+   ]
+  },
+  {
+   "slot": "detail-a",
+   "units": 0.4,
+   "in": "cut",
+   "move": "ramp",
+   "move_opts": {
+    "from": 1.9
+   },
+   "filter": "brightness(5) contrast(1.1) grayscale(0.6)",
+   "text": [
+    {
+     "role": "gauge",
+     "literal": "290",
+     "fx": "count",
+     "size": "xxl",
+     "pos": 440,
+     "delay": 0.0,
+     "opts": {
+      "from": 290,
+      "to": 296,
+      "len": 0.45
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "stamp",
+     "pos": 790,
+     "delay": 0.0
+    }
+   ],
+   "fx": [
+    "flash@0.0",
+    "shake@0.0"
+   ]
+  },
+  {
+   "slot": "hero",
+   "units": 0.4,
+   "in": "cut",
+   "move": "ramp",
+   "move_opts": {
+    "from": 2.4
+   },
+   "text": [
+    {
+     "role": "gauge",
+     "literal": "296",
+     "fx": "count",
+     "size": "xxl",
+     "pos": 440,
+     "delay": 0.0,
+     "opts": {
+      "from": 296,
+      "to": 299,
+      "len": 0.38
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "stamp",
+     "pos": 790,
+     "delay": 0.0
+    }
+   ],
+   "fx": [
+    "flash@0.0",
+    "strobe@0.3"
+   ]
+  },
+  {
+   "slot": "hero",
+   "units": 0.8,
+   "in": "flash",
+   "in_d": 0.3,
+   "move": "ramp",
+   "move_opts": {
+    "from": 1.55
+   },
+   "text": [
+    {
+     "role": "gauge",
+     "literal": "300",
+     "fx": "stamp",
+     "size": "xxl",
+     "pos": 440,
+     "exit": "outBlur",
+     "opts": {
+      "from": 1.15
+     }
+    },
+    {
+     "role": "unit",
+     "literal": "KM/H",
+     "fx": "stamp",
+     "pos": 790,
+     "delay": 0.15,
+     "exit": "outBlur"
+    }
+   ],
+   "fx": [
+    "shake@0.02"
+   ]
+  },
+  {
+   "slot": "hero",
+   "units": 1.6,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 1.0,
+    "to": 1.25,
+    "ease": "power1.inOut"
+   },
+   "text": [
+    {
+     "role": "tag",
+     "fx": "scramble",
+     "pos": "top",
+     "delay": 0.15,
+     "opts": {
+      "len": 0.8
+     }
+    }
+   ],
+   "fx": [
+    "punch@0.5"
+   ]
+  }
+ ],
+ "end": {
+  "in": "flash",
+  "fn": "split",
+  "bg": "ground",
+  "color": "#E9ECEF",
+  "face": "display",
+  "size": "l",
+  "tracking": "0.14em",
+  "case": "upper",
+  "line": true,
+  "hold": 2.9,
+  "sfx": "impact",
+  "riser": true,
+  "show_line": true
+ }
+}

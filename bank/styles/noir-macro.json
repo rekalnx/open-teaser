@@ -1,0 +1,221 @@
+{
+  "id": "noir-macro",
+  "name": "Noir Macro",
+  "summary": "Dark premium tech. Macro textures slam in with the type, whip and zoom-through cuts, a word made of the material, iris into the moving clip.",
+  "fits": [
+    "tech",
+    "audio",
+    "gadget",
+    "premium",
+    "dark product"
+  ],
+  "music": {
+    "mood": [
+      "cinematic",
+      "electronic",
+      "dark"
+    ],
+    "energy": "mid",
+    "stop": "at_end"
+  },
+  "look": {
+    "ground": "#050506",
+    "ink": "#EDEDE8",
+    "grain": 0.13,
+    "vignette": 1,
+    "grade": {
+      "tint": "#7FB2FF",
+      "level": 0.18
+    },
+    "plate_filter": "brightness(1.25) contrast(1.1)"
+  },
+  "type": {
+    "display": {
+      "family": "Inter",
+      "weight": 900,
+      "tracking": "-0.04em"
+    },
+    "body": {
+      "family": "Inter",
+      "weight": 600,
+      "tracking": "0.01em"
+    },
+    "mono": {
+      "family": "Space Mono",
+      "weight": 400,
+      "tracking": "0.28em"
+    }
+  },
+  "roles": {
+    "hook": {
+      "face": "display",
+      "size": "l",
+      "case": "upper"
+    },
+    "word": {
+      "face": "display",
+      "size": "xxl",
+      "case": "upper",
+      "cls": ""
+    },
+    "tag": {
+      "face": "mono",
+      "size": "xs",
+      "case": "upper"
+    },
+    "line": {
+      "face": "body",
+      "size": "s"
+    }
+  },
+  "sequence": [
+    {
+      "slot": "detail-a",
+      "units": 3,
+      "move": "ramp",
+      "move_opts": {
+        "from": 1.6
+      },
+      "filter": "brightness(1.5) contrast(1.1)",
+      "text": [
+        {
+          "role": "hook",
+          "fx": "slam",
+          "pos": 330,
+          "size": "xl",
+          "stack": true,
+          "step": 0.18
+        }
+      ]
+    },
+    {
+      "slot": "detail-b",
+      "units": 2.4,
+      "in": "whip",
+      "move": "spin",
+      "move_opts": {
+        "from": -18,
+        "to": 4,
+        "s0": 1.55,
+        "s1": 1.3
+      },
+      "text": [
+        {
+          "role": "tag",
+          "fx": "riseChars",
+          "pos": "top",
+          "opts": {
+            "stagger": 0.025
+          }
+        }
+      ],
+      "fx": [
+        "punch@0.4",
+        "shake@0.4",
+        "streak@0.33"
+      ]
+    },
+    {
+      "slot": "blur:detail-a",
+      "units": 2.4,
+      "in": "zoomThrough",
+      "move": "push",
+      "move_opts": {
+        "from": 1.2,
+        "to": 1.3
+      },
+      "needs": [
+        "word"
+      ],
+      "filter": "brightness(1.6)",
+      "text": [
+        {
+          "role": "word",
+          "fx": "cascade",
+          "pos": "upper",
+          "fill": "detail-b",
+          "exit": "outScatter",
+          "opts": {
+            "stagger": 0.06
+          }
+        }
+      ],
+      "fx": [
+        "bokeh"
+      ]
+    },
+    {
+      "slot": "clip-a",
+      "units": 3,
+      "in": "iris",
+      "in_opts": {
+        "y": 45
+      },
+      "move": "push",
+      "move_opts": {
+        "from": 1.0,
+        "to": 1.08
+      },
+      "fallback": "alt"
+    },
+    {
+      "slot": "alt",
+      "units": 2.4,
+      "in": "whip",
+      "in_opts": {
+        "dir": "up"
+      },
+      "move": "spin",
+      "move_opts": {
+        "from": 20,
+        "to": 0,
+        "s0": 1.35,
+        "s1": 1.08
+      },
+      "fx": [
+        "leak@0.05"
+      ]
+    },
+    {
+      "slot": "silhouette",
+      "units": 2,
+      "in": "dip",
+      "in_d": 0.4,
+      "move": "push",
+      "move_opts": {
+        "from": 1.0,
+        "to": 1.1
+      },
+      "text": [
+        {
+          "role": "line",
+          "fx": "blurIn",
+          "pos": "upper"
+        }
+      ]
+    },
+    {
+      "slot": "hero",
+      "units": 3,
+      "in": "flash",
+      "move": "hero",
+      "move_opts": {
+        "from": 1.25,
+        "len": 2.2
+      },
+      "fx": [
+        "streak@0.6"
+      ]
+    }
+  ],
+  "end": {
+    "in": "cut",
+    "fn": "track",
+    "ring": true,
+    "size": "m",
+    "tracking": "0.3em",
+    "hold": 2.6,
+    "sfx": "impact",
+    "riser": true
+  }
+}

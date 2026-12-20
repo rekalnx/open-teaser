@@ -3,7 +3,7 @@
 
 Usage: python3 qa.py <video.mp4> [--cuts 3.6,5.4,...] [--sheet sheet.jpg] [--json]
 
---cuts: the scene-change times from your beat sheet. Without it, cuts are
+--cuts: the scene-change times from your beat sheet (read from build.json when the video sits in a build.py project). Without it, cuts are
 detected from frame differences, which also catches instant text swaps and
 misses motion-matched cuts, so pass --cuts whenever you know them.
 
@@ -15,6 +15,7 @@ much of each frame carries a lit picture (imagery).
 Writes a contact sheet (2 frames/s) for a visual pass. Exit code 1 on FAIL.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -44,12 +45,13 @@ def first_luma(path):
 
 
 def frame0_contrast(path):
-    """Brightest detail above the median of frame 0 (grey, 270 px wide): a black or
+    """Strongest detail away from the median of frame 0 (grey, 270 px wide): a black or
     empty-gradient frame scores ~0-15, any visible subject or word scores far higher."""
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1", "-vf",
                           "scale=270:-2,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
     px = sorted(raw)
-    return px[int(len(px) * 0.999)] - px[len(px) // 2] if px else 0
+    # both ways: dark type on a bright colour block counts as much as light type on black
+    return max(px[int(len(px) * 0.999)] - px[len(px) // 2], px[len(px) // 2] - px[int(len(px) * 0.001)]) if px else 0
 
 
 def imagery(path, dur, n=24):
@@ -150,6 +152,13 @@ def main():
     changes, diffs, fps = cuts(path)
     detected = [round(t, 3) for t in changes if 0.1 < t < d - 0.1]
     res["detected_changes"] = detected
+    if "--cuts" not in a:  # a build.py project: its build.json lists the cuts (beside the video or one folder up)
+        for bj in (os.path.join(os.path.dirname(os.path.abspath(path)), "build.json"),
+                   os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(path))), "build.json")):
+            if os.path.exists(bj):
+                b = json.load(open(bj, encoding="utf-8"))
+                a += ["--cuts", ",".join("%.3f" % s["cut"] for s in b.get("shots", []) if s.get("cut")) + ",%.3f" % b["end_card"]]
+                break
     if "--cuts" in a:
         cs = sorted(float(x) for x in a[a.index("--cuts") + 1].split(",") if x.strip())
         src = "beat sheet"

@@ -1,0 +1,603 @@
+#!/usr/bin/env python3
+"""Compose a teaser project from a style in bank/styles, an asset pack, copy and a music track.
+
+usage: python3 build.py <teaser.json> <out_dir> [--seed N] [--list]
+
+teaser.json (paths are relative to the json file):
+{
+  "style": "noir-macro",            # a file in bank/styles/ (without .json), or "auto": the best match for
+  "product": "wireless speaker", "traits": ["quiet", "precise"],   # ... these words (used by "auto"; seed varies it)
+  "format": "9:16",                 # or "16:9"
+  "length": 20,                     # seconds, 10-24
+  "brand": "HALDE", "date": "08.08", "accent": "#FF7A2F",
+  "copy": {"hook": "Listen closely.", "word": "QUIET", "tag": "Machined aluminium", "line": "Sound, distilled.", "cta": ""},
+  "assets": {"detail-a": "pack/detail-a.jpg", "detail-b": "...", "hero": "...", "alt": "...", "silhouette": "...",
+             "clip-a": "pack/clip-a.mp4", "logo": "pack/logo.png"},
+             # any picture slot may be a video, and any slot may be {"src": "...", "from": 3.2, "zoom": 2.0,
+             # "focus": [40, 55]}: start second, crop zoom (2 = macro of the middle half) and crop centre in %.
+             # One product video can fill every slot: different moments and crops (scripts/scan_video.py finds them).
+  "music": "auto"                   # or a bank id, or a path to an audio file with a <same name>.beats.json beside it
+}
+Writes <out_dir>/index.html, assets/, hyperframes.json, CREDITS.md and build.json (the cut list), ready for
+`npx hyperframes check` and `npx hyperframes render`. --list prints the styles and music in the bank.
+"""
+import json, os, random, re, shutil, subprocess, sys
+from html import escape
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILL = os.path.dirname(HERE)
+BANK = os.path.join(SKILL, "bank")
+
+FORMATS = {
+    # box: text column (left, width); rows: text tops for each position; safe zone for 9:16 per HyperFrames check
+    "9:16": {"W": 1080, "H": 1920, "box": (192, 696), "narrow": (300, 480),
+             "rows": {"top": 300, "upper": 520, "center": 800, "lower": 1060, "low": 1150}},
+    "16:9": {"W": 1920, "H": 1080, "box": (240, 1440), "narrow": (560, 800),
+             "rows": {"top": 130, "upper": 300, "center": 470, "lower": 700, "low": 780}},
+}
+# "fill": start big and let the fit shrink it to the column width (one word as large as it can be)
+SIZES = {"9:16": {"fill": 640, "xxl": 300, "xl": 220, "l": 160, "m": 110, "s": 64, "xs": 38},
+         "16:9": {"fill": 520, "xxl": 300, "xl": 220, "l": 160, "m": 110, "s": 60, "xs": 34}}
+# transition metadata mirrored from teaser-kit.js (d: default length, peak: fraction of d where the cut reads)
+TRANS = {"cut": (0, 0), "whip": (0.42, 0.5), "push": (0.6, 0.5), "cover": (0.7, 0.55), "zoomThrough": (0.55, 0.45),
+         "pullBack": (0.6, 0.5), "iris": (0.7, 0.35), "wipe": (0.6, 0.5), "slant": (0.65, 0.5), "doors": (0.7, 0.5),
+         "shutter": (0.6, 0.5), "bands": (0.7, 0.4), "dip": (0.6, 0.5), "flash": (0.36, 0.3), "dissolve": (0.8, 0.5),
+         "spin": (0.55, 0.5), "stretch": (0.4, 0.45), "glitch": (0.34, 0.5), "burn": (0.9, 0.45), "leak": (0.9, 0.5),
+         "typeMask": (0.9, 0.95), "cardOut": (0.8, 0.6)}
+TOP_A = {"pullBack", "bands", "cardOut"}
+TRANS_SFX = {"whip": "whoosh", "push": "whoosh", "cover": "whoosh", "zoomThrough": "whoosh", "pullBack": "whoosh",
+             "iris": "whoosh", "wipe": "swish", "slant": "swish", "doors": "whoosh", "shutter": "tick", "bands": "whoosh",
+             "flash": "impact", "spin": "whoosh", "stretch": "swish", "glitch": "glitch", "burn": "swell", "leak": "swell",
+             "typeMask": "whoosh", "cardOut": "whoosh", "cut": None, "dip": None, "dissolve": None}
+
+
+def die(msg):
+    sys.exit("build.py: " + msg)
+
+
+def load(p):
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def bank_index(kind):
+    p = os.path.join(BANK, kind, "index.json")
+    if not os.path.exists(p):
+        return []
+    d = load(p)
+    return d if isinstance(d, list) else d.get("tracks") or d.get("items") or d.get("sfx") or []
+
+
+def pick(v, rnd):
+    return rnd.choice(v) if isinstance(v, list) else v
+
+
+def probe_size(path):
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                              "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
+        w, h = out.split("\n")[0].split(",")[:2]
+        return int(w), int(h)
+    except Exception:
+        return None
+
+
+_luma = {}
+
+
+def luma(path, at=0.0):
+    """mean luma 0-255 of a picture, or of a video's frame at `at` s (ffmpeg signalstats), or None"""
+    if (path, at) not in _luma:
+        try:
+            log = subprocess.run(["ffmpeg", "-hide_banner", "-ss", "%.2f" % at, "-i", path, "-frames:v", "1", "-vf",
+                                  "scale=64:-1,signalstats,metadata=print:key=lavfi.signalstats.YAVG", "-f", "null", "-"],
+                                 capture_output=True, text=True).stderr
+            m = re.findall(r"YAVG=([0-9.]+)", log)
+            _luma[(path, at)] = float(m[0]) if m else None
+        except Exception:
+            _luma[(path, at)] = None
+    return _luma[(path, at)]
+
+
+def hex_luma(h):
+    h = h.lstrip("#")
+    r, g, b = (int(h[k:k + 2], 16) / 255 for k in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def font_css(fam):
+    return "'%s'" % fam if " " in fam else fam  # single quotes: this lands inside style="..." attributes
+
+
+def auto_style(spec, seed):
+    """rank styles by how many of the spec's product and trait words appear in their fits/summary/music mood;
+    the seed walks down the top three, so re-running with --seed 2, 3 gives the next-best looks"""
+    words = set(re.findall(r"[a-z]+", " ".join([spec.get("product", "")] + list(spec.get("traits", []))).lower()))
+    ranked = []
+    for f in sorted(os.listdir(os.path.join(BANK, "styles"))):
+        if f.endswith(".json"):
+            st = load(os.path.join(BANK, "styles", f))
+            hay = set(re.findall(r"[a-z]+", " ".join(st.get("fits", []) + [st.get("summary", "")] + st.get("music", {}).get("mood", [])).lower()))
+            ranked.append((-len(words & hay), f[:-5]))
+    ranked.sort()
+    return ranked[(seed - 1) % min(3, len(ranked))][1]
+
+
+def main():
+    args = sys.argv[1:]
+    if "--list" in args:
+        for f in sorted(os.listdir(os.path.join(BANK, "styles"))):
+            if f.endswith(".json"):
+                s = load(os.path.join(BANK, "styles", f))
+                print("style  %-22s %s" % (s["id"], s.get("summary", "")))
+        for t in bank_index("music"):
+            print("music  %-22s %s %s bpm %s" % (t["id"], ",".join(t.get("mood", [])), t.get("energy", ""), t.get("bpm", "")))
+        return
+    if len(args) < 2:
+        die(__doc__)
+    spec_path, out = args[0], args[1]
+    seed = int(args[args.index("--seed") + 1]) if "--seed" in args else 1
+    rnd = random.Random(seed)
+    spec = load(spec_path)
+    base = os.path.dirname(os.path.abspath(spec_path))
+    if spec.get("style", "auto") == "auto":
+        spec["style"] = auto_style(spec, seed)
+        print("style auto: %s" % spec["style"])
+    style_path = os.path.join(BANK, "styles", spec["style"] + ".json")
+    if not os.path.exists(style_path):
+        die("no style %r in bank/styles (python3 build.py --list)" % spec["style"])
+    st = load(style_path)
+    fmt = spec.get("format", "9:16")
+    F, SZ = FORMATS[fmt], SIZES[fmt]
+    W, H = F["W"], F["H"]
+    length = float(spec.get("length", 20))
+    if not 10 <= length <= 24:
+        die("length must be 10-24 s (the bank's music beds are 24 s)")
+    look, typ = st.get("look", {}), st.get("type", {})
+    accent = spec.get("accent") or look.get("accent") or "#FF7A2F"
+    ground = look.get("ground", "#050506")
+    ink = look.get("ink", "#EDEDE8")
+    copy = dict(spec.get("copy", {}))
+    copy.setdefault("brand", spec.get("brand", ""))
+    copy.setdefault("date", spec.get("date", ""))
+    amod = {k: (v if isinstance(v, dict) else {}) for k, v in spec.get("assets", {}).items() if v}
+    assets = {k: os.path.join(base, v["src"] if isinstance(v, dict) else v) for k, v in spec.get("assets", {}).items() if v}
+    for k, p in assets.items():
+        if not os.path.exists(p):
+            die("asset %s not found: %s" % (k, p))
+
+    # ---------- music and beat grid ----------
+    tracks = bank_index("music")
+    mus = spec.get("music", "auto")
+    track = None
+    if mus == "auto":
+        want = set(st.get("music", {}).get("mood", []))
+        energy = st.get("music", {}).get("energy")
+        scored = sorted(tracks, key=lambda t: (-len(want & set(t.get("mood", []))), t.get("energy") != energy, t["id"]))
+        if scored:
+            cands = [t for t in scored if len(want & set(t.get("mood", []))) == len(want & set(scored[0].get("mood", [])))]
+            track = cands[seed % len(cands)]
+    elif mus and not os.path.exists(os.path.join(base, mus)):
+        track = next((t for t in tracks if t["id"] == mus), None)
+        if not track:
+            die("no music %r in bank/music" % mus)
+    if track:
+        music_file = os.path.join(BANK, "music", track["file"])
+        beats_file = os.path.join(BANK, "music", track.get("beats", track["file"].rsplit(".", 1)[0] + ".beats.json"))
+    elif mus and mus != "auto":
+        music_file = os.path.join(base, mus)
+        beats_file = music_file.rsplit(".", 1)[0] + ".beats.json"
+        track = {"id": os.path.basename(mus), "credit": spec.get("music_credit", "")}
+    else:
+        music_file = beats_file = None
+    beats = []
+    if beats_file and os.path.exists(beats_file):
+        b = load(beats_file)
+        beats = [x["time"] if isinstance(x, dict) else float(x) for x in b.get("beats", [])]
+    if len(beats) < 8:  # no usable grid: a steady 120 bpm grid keeps cuts even
+        beats = [i * 0.5 for i in range(int(length * 2) + 1)]
+
+    end_hold = float(st.get("end", {}).get("hold", 2.6))
+    body_end = length - end_hold
+    seq = [s for s in st["sequence"] if not s.get("needs") or all(n in assets or n in copy and copy[n] for n in s["needs"])]
+    seq = [s for s in seq if s.get("slot", "solid").split(":")[0] not in ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a")
+           or s["slot"].split(":")[0] in assets or s.get("fallback")]
+    units = [float(s.get("units", 1)) for s in seq]
+    total_u = sum(units)
+    # cut times: proportional targets snapped to the nearest beat, never closer than 0.45 s
+    cuts, acc = [0.0], 0.0
+    for u in units[:-1]:
+        acc += u
+        target = acc / total_u * body_end
+        snapped = min(beats, key=lambda b: abs(b - target))
+        if snapped < cuts[-1] + 0.45 or snapped > body_end - 0.45:
+            snapped = target
+        cuts.append(round(snapped, 3))
+    end_t = min(beats, key=lambda b: abs(b - body_end))
+    if not (cuts[-1] + 0.8 < end_t < length - 1.8):
+        end_t = body_end
+    end_t = round(end_t, 3)
+
+    # ---------- shots ----------
+    def tname(s, i):
+        return "cut" if i == 0 else pick(s.get("in", "cut"), rnd)
+
+    plan = []
+    for i, s in enumerate(seq):
+        tn = tname(s, i)
+        d = float(s.get("in_d", TRANS.get(tn, (0, 0))[0]))
+        peak = TRANS.get(tn, (0, 0))[1]
+        t_in = max(0.0, cuts[i] - d * peak) if i else 0.0
+        plan.append({"s": s, "trans": tn, "d": d, "t_in": round(t_in, 3), "cut": cuts[i]})
+    end_tr = pick(st.get("end", {}).get("in", "cut"), rnd)
+    end_d = TRANS.get(end_tr, (0, 0))[0]
+    end_in = round(end_t - end_d * TRANS.get(end_tr, (0, 0))[1], 3)
+    for i, p in enumerate(plan):
+        nxt_in, nxt_d = (plan[i + 1]["t_in"], plan[i + 1]["d"]) if i + 1 < len(plan) else (end_in, end_d)
+        p["t_out"] = round(nxt_in + nxt_d, 3)
+
+    os.makedirs(os.path.join(out, "assets", "img"), exist_ok=True)
+    os.makedirs(os.path.join(out, "assets", "audio"), exist_ok=True)
+    shutil.copytree(os.path.join(BANK, "kit"), os.path.join(out, "assets", "kit"), dirs_exist_ok=True)
+    copied = {}
+
+    def asset(slot):
+        key = slot.split(":")[0]
+        if key not in assets:
+            return None
+        src = assets[key]
+        if src not in copied:  # one copy per source file, however many slots use it
+            ext = os.path.splitext(src)[1].lower() or ".jpg"
+            sub = "clip" if ext in (".mp4", ".mov", ".webm", ".m4v") else "img"
+            os.makedirs(os.path.join(out, "assets", sub), exist_ok=True)
+            dst = "assets/%s/%s%s" % (sub, key, ext)
+            shutil.copy(src, os.path.join(out, dst))
+            copied[src] = dst
+        return copied[src]
+
+    def still(key):
+        """a picture for CSS backgrounds (letters filled with the product): a video slot gives its frame at "from" """
+        src = asset(key)
+        if not src or not src.startswith("assets/clip/"):
+            return src
+        dst = "assets/img/%s-still.jpg" % key
+        os.makedirs(os.path.join(out, "assets", "img"), exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "%.2f" % float(amod.get(key, {}).get("from", 0)) , "-i", assets[key],
+                        "-frames:v", "1", "-q:v", "3", os.path.join(out, dst)], check=True)
+        return dst
+
+    def crop_css(key):
+        """zoom and focus of a slot as object-view-box / object-position (no transform: camera moves own that)"""
+        m = amod.get(key, {})
+        z, (fx, fy) = float(m.get("zoom", 1)), m.get("focus", [50, 50])
+        if z > 1:
+            k = 1 - 1 / z
+            return "object-view-box:inset(%.1f%% %.1f%% %.1f%% %.1f%%);" % (k * fy, k * (100 - fx), k * (100 - fy), k * fx)
+        return "object-position:%s%% %s%%;" % (fx, fy) if "focus" in m else ""
+
+    dark_style = hex_luma(ground) < 0.35
+    spot, vinfo = [0.0], [{}]
+
+    def plate_html(slot, filt, i):
+        """returns (html inside .rig, is_video, video_src)"""
+        kind = slot.split(":")[0]
+        if kind == "solid":
+            col = {"accent": accent, "ink": ink, "ground": ground}.get(slot.split(":")[1] if ":" in slot else "ground", slot.split(":", 1)[-1])
+            return '<div class="solid" style="background:%s"></div>' % col, False, None
+        if kind == "grad":  # grad:#hex,#hex[,#hex] - a slow diagonal colour field
+            cols = [c.replace("accent", accent).replace("ground", ground).replace("ink", ink) for c in slot.split(":", 1)[1].split(",")]
+            return '<div class="solid" style="background:linear-gradient(160deg, %s)"></div>' % ", ".join(cols), False, None
+        if kind == "glow":
+            return ('<div class="solid" style="background:radial-gradient(ellipse 70%% 50%% at 50%% 55%%, %s 0%%, %s 70%%)"></div>'
+                    % (accent + "55", ground)), False, None
+        blur = kind == "blur"
+        key = slot.split(":")[1] if blur else kind
+        src = asset(key)
+        if not src:
+            return '<div class="solid" style="background:%s"></div>' % ground, False, None
+        is_video = src.startswith("assets/clip/")
+        size = probe_size(assets[key]) or (1, 1)
+        cls = "plate" + (" cover-34" if size[0] >= size[1] and H > W and not is_video else "")
+        f, spot[0] = filt, float(look.get("spot", 0))
+        y = luma(assets[key], float(amod.get(key, {}).get("from", 0))) if look.get("auto_grade", True) else None
+        if y is not None and dark_style and y > 70:
+            # a bright, high-key photo in a dark style: lower and harden it and pool the light on the product,
+            # so it grades into the film instead of glaring (measured: white-ground packs average Y 150-200)
+            f = re.sub(r"brightness\([^)]*\)|contrast\([^)]*\)", "", f) + (" brightness(0.7) contrast(1.25)" if y > 110 else " brightness(0.85) contrast(1.15)")
+            spot[0] = max(spot[0], 0.85 if y > 110 else 0.6)
+        elif y is not None and not dark_style and y > 215:
+            f = re.sub(r"brightness\([^)]*\)", "", f) + " brightness(0.94)"
+        f = f + (" blur(18px) brightness(0.55)" if blur else "")
+        css = ("filter:%s;" % f.strip() if f.strip() else "") + crop_css(key)
+        if is_video:
+            vinfo[0] = {"style": css, "from": float(amod.get(key, {}).get("from", 0)), "key": key}
+            return "", True, src
+        return '<img class="%s" src="%s"%s>' % (cls, src, ' style="%s"' % css if css else ""), False, None
+
+    disp, body, mono = typ.get("display", {}), typ.get("body", {}), typ.get("mono", {})
+    roles = st.get("roles", {})
+    css_extra, js, shots_html, sfx_events, groups = [], [], [], [], []
+    tcount = [0]
+
+    def text_el(role, txt, pos, size, i, color=None):
+        if not txt:
+            return "", None
+        tcount[0] += 1
+        tid = "t%d" % tcount[0]
+        r = roles.get(role, {})
+        face = {"display": disp, "body": body, "mono": mono}[r.get("face", "display" if role in ("hook", "word", "brand") else "body" if role != "tag" else "mono")]
+        case = r.get("case", face.get("case", ""))
+        txt = txt.upper() if case == "upper" else txt.lower() if case == "lower" else txt
+        top = pos if isinstance(pos, (int, float)) else F["rows"].get(pos, F["rows"]["center"])
+        px = SZ.get(size or r.get("size", "l"), 160)
+        if H > W:  # glyphs reach 0.1 em above the line box; the top platform bar ends at y 288
+            top = max(top, int(288 + 0.1 * min(px, 300)))
+        # 9:16 platforms cover the right edge below y 840: text that starts in the lower band keeps to the narrow
+        # column. Higher text keeps the wide column; TK.fit moves it to the narrow one if its fitted size ends below 840.
+        left, width = F["narrow"] if (H > W and top > 760) else F["box"]
+        style = "top:%dpx;left:%dpx;width:%dpx;font-size:%dpx;font-family:%s;font-weight:%s;letter-spacing:%s;color:%s" % (
+            top, left, width, px, font_css(face.get("family", "Inter")), face.get("weight", 700), face.get("tracking", "0"), (color or r.get("color", ink)).replace("accent", accent).replace("ground", ground))
+        if face.get("italic"):
+            style += ";font-style:italic"
+        cls = "tk-text " + r.get("cls", "tk-shadow")
+        return '<div id="%s" class="%s" style="%s">%s</div>' % (tid, cls, style, escape(txt)), tid
+
+    for i, p in enumerate(plan):
+        s, sid = p["s"], "s%d" % i
+        z = 100 + i
+        if p["trans"] in TOP_A and i:
+            z = plan[i - 1]["z"] - 1
+        p["z"] = z
+        slot = s.get("slot", "solid:ground")
+        if slot.split(":")[0] in ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a") and slot.split(":")[0] not in assets:
+            slot = s.get("fallback", "solid:ground")
+        filt = s.get("filter", look.get("plate_filter", ""))
+        spot[0] = 0.0
+        inner, is_vid, vsrc = plate_html(slot, filt, i)
+        spot_html = '<div class="tk-spot" style="--sp:%.2f"></div>' % spot[0] if spot[0] > 0 else ""
+        texts = []
+        for k, tx in enumerate(s.get("text", []) if isinstance(s.get("text"), list) else ([s["text"]] if s.get("text") else [])):
+            txt = copy.get(tx["role"], tx.get("literal", ""))
+            if tx["role"] == "word" and not txt:
+                continue
+            if tx.get("stack") and " " in txt.strip():
+                words = txt.split()
+                r = roles.get(tx["role"], {})
+                px = SZ.get(tx.get("size") or r.get("size", "l"), 160)
+                top0 = F["rows"].get(tx.get("pos", "upper"), 520) if not isinstance(tx.get("pos"), (int, float)) else tx["pos"]
+                if H > W:
+                    top0 = max(top0, int(288 + 0.1 * min(px, 300)))
+                gap = px * float(tx.get("leading", 0.92))
+                gid = "g%d_%d" % (i, k)
+                for wi, wd in enumerate(words):
+                    h, tid = text_el(tx["role"], wd, top0 + wi * gap, tx.get("size"), i, tx.get("color"))
+                    h = h.replace('class="tk-text ', 'class="tk-text %s ' % gid, 1)
+                    t2 = dict(tx, delay=float(tx.get("delay", 0)) + wi * float(tx.get("step", 0.12)))
+                    texts.append((h, tid, t2))
+                groups.append(gid)
+                continue
+            h, tid = text_el(tx["role"], txt, tx.get("pos", "center"), tx.get("size"), i, tx.get("color"))
+            fsrc = still(tx["fill"]) if tx.get("fill") else None
+            if h and fsrc:  # letters cut out of a picture from the pack
+                css_extra.append("#%s .c { background: url(%s) 50%% 50%% / %dpx auto; -webkit-background-clip: text; background-clip: text; color: transparent;"
+                                 " filter: brightness(%s); -webkit-text-stroke: 1.5px rgba(237,237,232,0.3); }" % (tid, fsrc, int(W * 0.4), tx.get("lift", 1.6)))
+            if h:
+                texts.append((h, tid, tx))
+        dur = round(p["t_out"] - p["t_in"], 3)
+        texts_html = "".join(h for h, _, _ in texts)
+        if is_vid:
+            vi = vinfo[0]
+            vdur = round(min(dur, (probe_dur(assets[vi["key"]]) or dur + vi["from"]) - vi["from"]), 3)
+            shots_html.append('  <div id="%s" class="shot vshot" style="z-index:%d"><div class="cam"><div class="rig">\n'
+                              '    <video id="v%d" class="plate clip" src="%s" style="%s" data-start="%.3f" data-media-start="%.3f" data-duration="%.3f" data-track-index="%d" muted playsinline></video></div>\n'
+                              '    <div id="o%d" class="clip" data-start="%.3f" data-duration="%.3f" data-track-index="%d">%s</div></div></div>'
+                              % (sid, z, i, vsrc, vi["style"], p["t_in"], vi["from"], vdur, 40 + i % 2, i, p["t_in"], dur, 20 + i % 2, spot_html + texts_html))
+        else:
+            shots_html.append('  <div id="%s" class="shot clip" data-start="%.3f" data-duration="%.3f" data-track-index="%d" style="z-index:%d">\n'
+                              '    <div class="cam"><div class="rig">%s</div>%s%s</div></div>' % (sid, p["t_in"], dur, 1 + i % 2, z, inner, spot_html, texts_html))
+        # motion
+        mv = pick(s.get("move", "push"), rnd)
+        if mv and mv != "still" and not (is_vid and mv in ("spin", "tilt")):
+            mo = dict(s.get("move_opts", {}))
+            mo.update(t=p["t_in"], d=dur)
+            js.append("TK.move.%s(\"#%s\", %s);" % (mv, sid, json.dumps(mo)))
+        # the first shot's type starts 0.3 s before frame 0, so frame 0 (the thumbnail) already shows the hook forming
+        land = p["t_in"] + p["d"] * 0.65 if i else 0.0
+        for h, tid, tx in texts:
+            fx = pick(tx.get("fx", "rise"), rnd)
+            o = dict(tx.get("opts", {}))
+            o["t"] = round(land + float(tx.get("delay", 0)), 3)
+            call = "TK.type.%s(\"#%s\", %s);" % (fx, tid, json.dumps(o))
+            js.append(call if i else "TK.lead(0.3, function () { %s });" % call)
+            if tx.get("exit") and i + 1 <= len(plan):
+                nxt = plan[i + 1]["t_in"] if i + 1 < len(plan) else end_in
+                js.append("TK.type.%s(\"#%s\", {\"t\": %.3f});" % (tx["exit"], tid, nxt - 0.32))
+        for fxs in s.get("fx", []):
+            name, _, at = fxs.partition("@")
+            ft = round(p["t_in"] + (float(at) if at else 0.3) * dur, 3)
+            if name in ("punch", "shake"):
+                js.append("TK.rig.%s(\"#%s\", {\"t\": %.3f});" % (name, sid, ft))
+                if name == "punch":
+                    sfx_events.append(("impact", ft, 0.5))
+            elif name == "bokeh":
+                js.append("TK.fx.bokeh({\"t\": %.3f, \"d\": %.3f, \"n\": 12, \"parent\": \"#%s .rig\", \"z\": 2, \"color\": \"%s\"});" % (p["t_in"], dur, sid, look.get("bokeh", accent)))
+            elif name in ("streak", "leak", "strobe", "flash"):
+                o = {"t": ft}
+                if name == "leak":
+                    o.update(d=1.2, color=look.get("leak", accent), peak=0.6)
+                if name == "streak":
+                    o.update(d=0.7, y=int(H * 0.5))
+                js.append("TK.fx.%s(%s);" % (name, json.dumps(o)))
+        if i:
+            to = dict(s.get("in_opts", {}))
+            if p["trans"] == "typeMask":
+                to.setdefault("text", (copy.get("word") or copy.get("brand") or "NEW").upper())
+            to.update(t=p["t_in"], d=p["d"])
+            js.append("TK.trans.%s(\"#s%d\", \"#%s\", %s);" % (p["trans"], i - 1, sid, json.dumps(to)))
+            if TRANS_SFX.get(p["trans"]):
+                sfx_events.append((TRANS_SFX[p["trans"]], p["cut"], 0.55))
+
+    # ---------- end card ----------
+    en = st.get("end", {})
+    ez = 100 + len(plan) + 5
+    bg = en.get("bg", "ground")
+    bg_html = ""
+    if bg.startswith("blur:") and asset(bg.split(":")[1]):
+        bg_html = '<img class="plate" src="%s" style="filter:blur(30px) brightness(0.3)">' % asset(bg.split(":")[1])
+    bgcol = {"ground": ground, "accent": accent, "ink": ink}.get(bg, ground)
+    left, width = F["box"]
+    nl, nw = F["narrow"]
+    cy = (640 if H > W else F["rows"]["center"])
+    brand_face = typ.get(en.get("face", "display"), disp)
+    bcol = en.get("color", ink if bg != "ink" else ground).replace("accent", accent)
+    case = en.get("case", "upper")
+    btxt = copy.get("brand", "")
+    btxt = btxt.upper() if case == "upper" else btxt
+    parts = []
+    if en.get("ring"):
+        r = 360 if H > W else 300
+        parts.append('<div class="ec-ring" style="position:absolute;left:%dpx;top:%dpx;width:%dpx;height:%dpx;border:3px solid %s;border-radius:50%%"></div>'
+                     % (W // 2 - r // 2, cy - r // 2 + 40, r, r, accent))
+    if "logo" in assets:
+        lsrc = asset("logo")
+        parts.append('<img class="ec-logo" src="%s" style="position:absolute;left:%dpx;top:%dpx;width:%dpx;height:%dpx;object-fit:contain">'
+                     % (lsrc, W // 2 - 220, cy - 60, 440, 200))
+        end_fn = "logo"
+    else:
+        parts.append('<div class="tk-text ec-brand" style="top:%dpx;left:%dpx;width:%dpx;font-size:%dpx;font-family:%s;font-weight:%s;letter-spacing:%s;padding-left:%s;color:%s%s">%s</div>'
+                     % (cy, left, width, SZ.get(en.get("size", "m"), 110), font_css(brand_face.get("family", "Inter")), brand_face.get("weight", 700),
+                        en.get("tracking", "0.2em"), en.get("tracking", "0.2em"), bcol, ";font-style:italic" if brand_face.get("italic") else "", escape(btxt)))
+        end_fn = pick(en.get("fn", "rise"), rnd)
+    if en.get("line", True):
+        parts.append('<div class="ec-line" style="position:absolute;left:%dpx;top:%dpx;width:%dpx;height:3px;background:%s;transform-origin:50%% 50%%"></div>'
+                     % (W // 2 - 120, cy + SZ.get(en.get("size", "m"), 110) + 40, 240, accent))
+    if copy.get("date"):
+        parts.append('<div class="tk-text ec-date" style="top:%dpx;left:%dpx;width:%dpx;font-family:%s;font-size:%dpx;letter-spacing:0.3em;padding-left:0.3em;color:%s">%s</div>'
+                     % (cy + SZ.get(en.get("size", "m"), 110) + 80, nl, nw, font_css(mono.get("family", "Space Mono")), SZ["xs"], bcol, escape(copy["date"])))
+    if copy.get("line") and en.get("show_line"):
+        parts.append('<div class="tk-text ec-cta" style="top:%dpx;left:%dpx;width:%dpx;font-family:%s;font-weight:%s;font-size:%dpx;color:%s">%s</div>'
+                     % (cy + SZ.get(en.get("size", "m"), 110) + 150, nl, nw, font_css(body.get("family", "Inter")), body.get("weight", 500), SZ["s"] - 16, bcol, escape(copy["line"])))
+    end_dur = round(length - end_in, 3)
+    shots_html.append('  <div id="end" class="shot clip" data-start="%.3f" data-duration="%.3f" data-track-index="3" style="z-index:%d">\n'
+                      '    <div class="cam" style="background:%s"><div class="rig">%s</div>%s</div></div>' % (end_in, end_dur, ez, bgcol, bg_html, "".join(parts)))
+    if plan:
+        to = {"t": end_in, "d": end_d}
+        js.append("TK.trans.%s(\"#s%d\", \"#end\", %s);" % (end_tr, len(plan) - 1, json.dumps(to)))
+    js.append("TK.end.%s(\"#end\", {\"t\": %.3f});" % (end_fn, end_t + 0.05))
+    ek = en.get("sfx", "impact")  # a riser or swell builds into the hush; a hit lands with the card
+    sfx_events.append((ek, end_t - 0.35 if ek.startswith(("riser", "swell")) else end_t, 0.9))
+    if en.get("riser", True):
+        sfx_events.append(("riser", end_t - 0.35, 0.45))  # peaks into the 0.35 s hush before the card
+
+    # ---------- audio ----------
+    audio_html = []
+    if music_file and os.path.exists(music_file):
+        # music drops out 0.35 s before the end card (brand teasers go quiet, then one hit lands with the card);
+        # cut to length with an 80 ms fade so the stop does not click and the clip equals its file
+        mstop = round(end_t - 0.35 if st.get("music", {}).get("stop", "at_end") == "at_end" else length, 3)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", music_file, "-t", "%.3f" % mstop, "-af", "afade=t=out:st=%.3f:d=0.08" % (mstop - 0.08),
+                        "-c:a", "aac", "-b:a", "160k", os.path.join(out, "assets", "audio", "music.m4a")], check=True)
+        audio_html.append('  <audio id="music" class="clip" src="assets/audio/music.m4a" data-start="0" data-duration="%.3f" data-volume="%s" data-track-index="10"></audio>'
+                          % (mstop, st.get("music", {}).get("volume", 1)))
+    sfx = bank_index("sfx")
+    used, credits_sfx = {}, []
+    for n, (kind, at, vol) in enumerate(sfx_events):
+        cands = [x for x in sfx if x.get("type", "").startswith(kind) or kind in x.get("tags", [])]
+        if not cands:
+            continue
+        x = cands[(n + seed) % len(cands)]
+        start = round(at - float(x.get("peak_at", 0.1)), 3)
+        if abs(at - end_t) < 0.01 and not kind.startswith(("riser", "swell")):
+            start = round(max(start, end_t - 0.04), 3)  # the end hit starts with the card: nothing leaks into the hush
+        if start < 0:
+            continue
+        if x["id"] not in used:
+            shutil.copy(os.path.join(BANK, "sfx", x["file"]), os.path.join(out, "assets", "audio", x["file"]))
+            used[x["id"]] = x
+        audio_html.append('  <audio id="sfx%d" class="clip" src="assets/audio/%s" data-start="%.3f" data-duration="%.3f" data-volume="%s" data-track-index="%d"></audio>'
+                          % (n, x["file"], start, min(float(x.get("duration", 2)), length - start), vol, 11 + n % 6))
+
+    # ---------- write ----------
+    fonts = {f.get("family") for f in (disp, body, mono, brand_face) if f.get("family")}
+    font_rules = "\n".join(".ff-%d { font-family: %s; }" % (k, font_css(f)) for k, f in enumerate(sorted(fonts)))
+    grade = look.get("grade")
+    init = {"W": W, "H": H, "accent": accent, "ink": ink, "ground": ground, "duration": length, "seed": seed}
+    # grain stops crawling once the end card has landed: the card holds dead still to the last frame
+    fx_js = ["TK.fx.grain({\"level\": %s, \"duration\": %.2f});" % (look.get("grain", 0.12), end_t + 0.8)]
+    if look.get("vignette", 1):
+        fx_js.append("TK.fx.vignette({\"level\": %s});" % look.get("vignette", 1))
+    if grade:
+        fx_js.append("TK.fx.tint({\"color\": \"%s\", \"level\": %s});" % (grade.get("tint", accent), grade.get("level", 0.35)))
+    if look.get("letterbox"):
+        fx_js.append("TK.fx.letterbox({\"t\": 0, \"d\": 0.01});")
+    html = """<!doctype html>
+<!-- Teaser built by scripts/build.py from style "%(style)s" (seed %(seed)d). Edit freely; rebuilding overwrites this file. -->
+<html lang="en" data-resolution="%(res)s">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=%(W)d, height=%(H)d">
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  <link rel="stylesheet" href="assets/kit/teaser-kit.css">
+  <script src="assets/kit/teaser-kit.js"></script>
+  <style>
+    html, body { width: %(W)dpx; height: %(H)dpx; }
+    #root { --tk-ground: %(ground)s; --tk-ink: %(ink)s; color: %(ink)s; font-family: %(body_font)s; }
+    .tk-display { font-family: %(disp_font)s; font-weight: %(disp_w)s; }
+%(font_rules)s
+%(css)s
+  </style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="%(len)s" data-width="%(W)d" data-height="%(H)d">
+%(shots)s
+%(audio)s
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  TK.init(tl, %(init)s);
+  const fitAll = () => { document.querySelectorAll(".tk-text").forEach(e => TK.fit(e, 28)); %(groups)s.forEach(g => TK.fitGroup("." + g, 28)); };
+  fitAll(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
+  %(fx)s
+  %(js)s
+  window.__timelines = window.__timelines || {}; window.__timelines["main"] = tl;
+</script>
+</body>
+</html>
+""" % {"style": st["id"], "seed": seed, "res": "portrait" if H > W else "landscape", "W": W, "H": H, "ground": ground, "ink": ink,
+       "body_font": font_css(body.get("family", "Inter")), "disp_font": font_css(disp.get("family", "Inter")), "disp_w": disp.get("weight", 900),
+       "font_rules": font_rules, "css": "\n".join(css_extra), "len": length, "shots": "\n".join(shots_html), "audio": "\n".join(audio_html),
+       "init": json.dumps(init), "groups": json.dumps(groups), "fx": "\n  ".join(fx_js), "js": "\n  ".join(js)}
+    with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
+        f.write(html)
+    with open(os.path.join(out, "hyperframes.json"), "w") as f:
+        json.dump({"$schema": "https://hyperframes.heygen.com/schema/hyperframes.json",
+                   "paths": {"blocks": "compositions", "components": "compositions/components", "assets": "assets"},
+                   "media": {"autoProxy": True}}, f, indent=2)
+    cred = ["# Credits", ""]
+    if track and track.get("credit") and track.get("credit") != "none required":
+        cred.append("- " + track["credit"] + (" " + track["url"] if track.get("url") else ""))
+    elif track:
+        cred.append("- Music: %s (%s)" % (track.get("title", track["id"]), track.get("licence", "see bank/music/CREDITS.md")))
+    for x in used.values():
+        cred.append("- SFX: \"%s\" by %s (%s), CC0" % (x.get("title", x["id"]), x.get("creator", "?"), x.get("url", "")))
+    with open(os.path.join(out, "CREDITS.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(cred) + "\n")
+    summary = {"style": st["id"], "seed": seed, "format": fmt, "length": length, "music": track and track.get("id"),
+               "credit": track and track.get("credit"), "end_card": end_t,
+               "shots": [{"id": "s%d" % i, "slot": p["s"].get("slot"), "in": p["trans"], "cut": p["cut"], "start": p["t_in"], "end": p["t_out"]} for i, p in enumerate(plan)]}
+    with open(os.path.join(out, "build.json"), "w") as f:
+        json.dump(summary, f, indent=1)
+    print("wrote %s: %d shots, end card at %.2f s, music %s, %d sfx" % (out, len(plan), end_t, summary["music"], len(used)))
+    if summary["credit"] and summary["credit"] != "none required":
+        print("caption credit: " + summary["credit"])
+
+
+def probe_dur(path):
+    try:
+        return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                                    capture_output=True, text=True).stdout.strip())
+    except Exception:
+        return None
+
+
+if __name__ == "__main__":
+    main()

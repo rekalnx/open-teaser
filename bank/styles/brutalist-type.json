@@ -1,0 +1,560 @@
+{
+ "id": "brutalist-type",
+ "name": "Brutalist Type",
+ "summary": "Raw poster wall. Full-column Archivo Black stacks and rolling index numerals on flat signal-yellow, white and black fields, a typed wall of one repeated word, the product pinned as a numbered figure on yellow, hard beat cuts and band splits, and a brand wall that hands over to the end card.",
+ "fits": [
+  "streetwear",
+  "tech",
+  "music",
+  "launch",
+  "sneakers",
+  "bold brand"
+ ],
+ "music": {
+  "mood": [
+   "electronic",
+   "techno",
+   "hiphop",
+   "energetic",
+   "hard"
+  ],
+  "energy": "high",
+  "stop": "at_end"
+ },
+ "look": {
+  "ground": "#FFE100",
+  "ink": "#0A0A0A",
+  "accent": "#FFFFFF",
+  "grain": 0,
+  "vignette": 0.01,
+  "plate_filter": "contrast(1.3) brightness(1.35) saturate(1.15)"
+ },
+ "type": {
+  "display": {
+   "family": "Archivo Black",
+   "weight": 400,
+   "tracking": "-0.035em"
+  },
+  "body": {
+   "family": "Archivo Black",
+   "weight": 400,
+   "tracking": "-0.02em"
+  },
+  "mono": {
+   "family": "IBM Plex Mono",
+   "weight": 700,
+   "tracking": "0.06em"
+  }
+ },
+ "roles": {
+  "hook": {
+   "face": "display",
+   "size": "l",
+   "case": "upper",
+   "cls": ""
+  },
+  "word": {
+   "face": "display",
+   "size": "fill",
+   "case": "upper",
+   "cls": ""
+  },
+  "tag": {
+   "face": "display",
+   "size": "l",
+   "case": "upper",
+   "cls": ""
+  },
+  "line": {
+   "face": "display",
+   "size": "l",
+   "case": "upper",
+   "cls": ""
+  },
+  "idx": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper",
+   "cls": ""
+  },
+  "num": {
+   "face": "display",
+   "size": "fill",
+   "case": "upper",
+   "cls": ""
+  },
+  "brand": {
+   "face": "display",
+   "size": "l",
+   "case": "upper",
+   "cls": ""
+  }
+ },
+ "sequence": [
+  {
+   "slot": "solid:ground",
+   "units": 0.85,
+   "move": "still",
+   "text": [
+    {
+     "role": "idx",
+     "literal": "No.01",
+     "fx": "pop",
+     "pos": 300,
+     "color": "ink",
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "hook",
+     "fx": "rise",
+     "pos": 350,
+     "stack": true,
+     "leading": 0.82,
+     "step": 0.12,
+     "color": "ink",
+     "opts": {
+      "len": 0.5,
+      "stagger": 0.05
+     },
+     "exit": "outUp"
+    },
+    {
+     "role": "num",
+     "literal": "01",
+     "fx": "scramble",
+     "pos": 810,
+     "color": "ink",
+     "delay": 0.4,
+     "opts": {
+      "glyphs": "0123456789",
+      "len": 0.7
+     }
+    }
+   ],
+   "in": "cut"
+  },
+  {
+   "slot": "clip-a",
+   "units": 0.75,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 0.5,
+    "to": 0.62,
+    "ease": "none"
+   },
+   "text": [
+    {
+     "role": "idx",
+     "literal": "Fig.01",
+     "fx": "typewriter",
+     "pos": 300,
+     "color": "ink",
+     "opts": {
+      "cps": 14
+     }
+    }
+   ],
+   "fx": [
+    "punch@0.02",
+    "shake@0.62"
+   ],
+   "fallback": "detail-b"
+  },
+  {
+   "slot": "solid:ink",
+   "units": 0.85,
+   "in": "cut",
+   "move": "still",
+   "text": [
+    {
+     "role": "word",
+     "fx": "typewriter",
+     "pos": 318,
+     "size": "m",
+     "color": "ground",
+     "delay": 0.0,
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "word",
+     "fx": "typewriter",
+     "pos": 433,
+     "size": "m",
+     "color": "#FFFFFF",
+     "delay": 0.09,
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "word",
+     "fx": "typewriter",
+     "pos": 548,
+     "size": "m",
+     "color": "ground",
+     "delay": 0.18,
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "word",
+     "fx": "typewriter",
+     "pos": 663,
+     "size": "m",
+     "color": "#FFFFFF",
+     "delay": 0.27,
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "word",
+     "fx": "typewriter",
+     "pos": 778,
+     "size": "m",
+     "color": "ground",
+     "delay": 0.36,
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "word",
+     "fx": "typewriter",
+     "pos": 893,
+     "size": "m",
+     "color": "#FFFFFF",
+     "delay": 0.45,
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "word",
+     "fx": "typewriter",
+     "pos": 1008,
+     "size": "m",
+     "color": "ground",
+     "delay": 0.54,
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "word",
+     "fx": "typewriter",
+     "pos": 1123,
+     "size": "m",
+     "color": "#FFFFFF",
+     "delay": 0.63,
+     "opts": {
+      "cps": 14
+     }
+    }
+   ],
+   "needs": [
+    "word"
+   ]
+  },
+  {
+   "slot": "detail-b",
+   "units": 0.75,
+   "in": "cut",
+   "move": "spin",
+   "move_opts": {
+    "from": -16,
+    "to": 6,
+    "s0": 1.6,
+    "s1": 1.25
+   },
+   "fx": [
+    "punch@0.02",
+    "shake@0.5"
+   ]
+  },
+  {
+   "slot": "solid:accent",
+   "units": 0.85,
+   "move": "still",
+   "text": [
+    {
+     "role": "idx",
+     "literal": "No.02",
+     "fx": "typewriter",
+     "pos": 300,
+     "color": "ink",
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "tag",
+     "fx": "typewriter",
+     "pos": 350,
+     "stack": true,
+     "leading": 0.67,
+     "step": 0.5,
+     "color": "ink",
+     "opts": {
+      "cps": 18
+     }
+    },
+    {
+     "role": "num",
+     "literal": "02",
+     "fx": "scramble",
+     "pos": 810,
+     "color": "ink",
+     "delay": 0.4,
+     "opts": {
+      "glyphs": "0123456789",
+      "len": 0.7
+     }
+    }
+   ],
+   "needs": [
+    "tag"
+   ],
+   "in": "bands",
+   "in_opts": {
+    "n": 6
+   }
+  },
+  {
+   "slot": "silhouette",
+   "units": 0.75,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 0.5,
+    "to": 0.62,
+    "ease": "none"
+   },
+   "text": [
+    {
+     "role": "idx",
+     "literal": "Fig.02",
+     "fx": "typewriter",
+     "pos": 300,
+     "color": "ink",
+     "opts": {
+      "cps": 14
+     }
+    }
+   ],
+   "fx": [
+    "punch@0.02",
+    "shake@0.62"
+   ]
+  },
+  {
+   "slot": "alt",
+   "units": 0.7,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 1.0,
+    "to": 1.3,
+    "ease": "none"
+   },
+   "fx": [
+    "punch@0.02",
+    "shake@0.4"
+   ]
+  },
+  {
+   "slot": "solid:ground",
+   "units": 0.85,
+   "move": "still",
+   "text": [
+    {
+     "role": "idx",
+     "literal": "No.03",
+     "fx": "typewriter",
+     "pos": 300,
+     "color": "ink",
+     "opts": {
+      "cps": 14
+     }
+    },
+    {
+     "role": "line",
+     "fx": "rise",
+     "pos": 350,
+     "stack": true,
+     "leading": 0.74,
+     "step": 0.12,
+     "color": "ink",
+     "opts": {
+      "len": 0.5,
+      "stagger": 0.05
+     },
+     "exit": "outUp"
+    },
+    {
+     "role": "num",
+     "literal": "03",
+     "fx": "scramble",
+     "pos": 810,
+     "color": "ink",
+     "delay": 0.4,
+     "opts": {
+      "glyphs": "0123456789",
+      "len": 0.7
+     }
+    }
+   ],
+   "needs": [
+    "line"
+   ],
+   "in": "shutter",
+   "in_opts": {
+    "n": 6
+   }
+  },
+  {
+   "slot": "hero",
+   "units": 1.1,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 0.55,
+    "to": 0.64,
+    "ease": "none"
+   },
+   "text": [
+    {
+     "role": "idx",
+     "literal": "Fig.03",
+     "fx": "typewriter",
+     "pos": 300,
+     "color": "ink",
+     "opts": {
+      "cps": 14
+     }
+    }
+   ],
+   "fx": [
+    "flash@0.0",
+    "punch@0.0",
+    "shake@0.5"
+   ]
+  },
+  {
+   "slot": "solid:ink",
+   "units": 0.7,
+   "in": "cut",
+   "move": "still",
+   "text": [
+    {
+     "role": "brand",
+     "fx": "rise",
+     "pos": 318,
+     "size": "m",
+     "color": "ground",
+     "delay": 0.0,
+     "opts": {
+      "len": 0.45
+     }
+    },
+    {
+     "role": "brand",
+     "fx": "rise",
+     "pos": 433,
+     "size": "m",
+     "color": "#FFFFFF",
+     "delay": 0.06,
+     "opts": {
+      "len": 0.45
+     }
+    },
+    {
+     "role": "brand",
+     "fx": "rise",
+     "pos": 548,
+     "size": "m",
+     "color": "ground",
+     "delay": 0.12,
+     "opts": {
+      "len": 0.45
+     }
+    },
+    {
+     "role": "brand",
+     "fx": "rise",
+     "pos": 663,
+     "size": "m",
+     "color": "#FFFFFF",
+     "delay": 0.18,
+     "opts": {
+      "len": 0.45
+     }
+    },
+    {
+     "role": "brand",
+     "fx": "rise",
+     "pos": 778,
+     "size": "m",
+     "color": "ground",
+     "delay": 0.24,
+     "opts": {
+      "len": 0.45
+     }
+    },
+    {
+     "role": "brand",
+     "fx": "rise",
+     "pos": 893,
+     "size": "m",
+     "color": "#FFFFFF",
+     "delay": 0.3,
+     "opts": {
+      "len": 0.45
+     }
+    },
+    {
+     "role": "brand",
+     "fx": "rise",
+     "pos": 1008,
+     "size": "m",
+     "color": "ground",
+     "delay": 0.36,
+     "opts": {
+      "len": 0.45
+     }
+    },
+    {
+     "role": "brand",
+     "fx": "rise",
+     "pos": 1123,
+     "size": "m",
+     "color": "#FFFFFF",
+     "delay": 0.42,
+     "opts": {
+      "len": 0.45
+     }
+    }
+   ]
+  }
+ ],
+ "end": {
+  "in": "cut",
+  "fn": "slam",
+  "bg": "ground",
+  "color": "#0A0A0A",
+  "face": "display",
+  "size": "l",
+  "tracking": "-0.02em",
+  "case": "upper",
+  "line": false,
+  "hold": 2.8,
+  "sfx": "impact",
+  "riser": false
+ }
+}

@@ -1,0 +1,520 @@
+{
+  "id": "swiss-grid",
+  "name": "Swiss Grid",
+  "summary": "Swiss International poster in motion: paper, ink and one red. Heavy lower-case grotesk fills the column under a numbered header and hairline rules; full-bleed product cuts in through six-column shutters on the beat; a red field opens into the product through the word, a black split-flap date and end board.",
+  "fits": [
+    "design",
+    "tech",
+    "audio",
+    "furniture",
+    "architecture",
+    "editorial",
+    "minimal"
+  ],
+  "music": {
+    "mood": [
+      "minimal",
+      "deep-house",
+      "club",
+      "electronic"
+    ],
+    "energy": "mid",
+    "stop": "at_end"
+  },
+  "look": {
+    "ground": "#F2F0EB",
+    "ink": "#111111",
+    "accent": "#E8341C",
+    "grain": 0,
+    "vignette": 0.001,
+    "plate_filter": "contrast(1.08) brightness(1.1)"
+  },
+  "type": {
+    "display": {
+      "family": "Inter",
+      "weight": 900,
+      "tracking": "-0.05em"
+    },
+    "body": {
+      "family": "Inter",
+      "weight": 400,
+      "tracking": "-0.015em"
+    },
+    "mono": {
+      "family": "IBM Plex Mono",
+      "weight": 500,
+      "tracking": "0.06em"
+    }
+  },
+  "roles": {
+    "hook": {
+      "face": "display",
+      "size": "xl",
+      "case": "lower",
+      "cls": ""
+    },
+    "word": {
+      "face": "display",
+      "size": "fill",
+      "case": "lower",
+      "cls": ""
+    },
+    "tag": {
+      "face": "display",
+      "size": "l",
+      "case": "lower",
+      "cls": ""
+    },
+    "line": {
+      "face": "display",
+      "size": "xl",
+      "case": "lower",
+      "cls": ""
+    },
+    "date": {
+      "face": "display",
+      "size": "fill",
+      "cls": ""
+    },
+    "brand": {
+      "face": "mono",
+      "size": "xs",
+      "case": "upper",
+      "cls": ""
+    },
+    "label": {
+      "face": "mono",
+      "size": "xs",
+      "case": "upper",
+      "cls": ""
+    },
+    "rule": {
+      "face": "mono",
+      "size": "s",
+      "cls": ""
+    },
+    "dot": {
+      "face": "display",
+      "size": "fill",
+      "cls": ""
+    }
+  },
+  "sequence": [
+    {
+      "slot": "solid:ground",
+      "units": 1.4,
+      "move": "still",
+      "text": [
+        {
+          "role": "label",
+          "literal": "01",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "exit": "outErase"
+        },
+        {
+          "role": "rule",
+          "literal": "────────────────────────────",
+          "pos": 342,
+          "color": "accent",
+          "fx": "typewriter",
+          "opts": {
+            "cps": 160
+          },
+          "exit": "outErase"
+        },
+        {
+          "role": "hook",
+          "pos": 380,
+          "stack": true,
+          "leading": 0.8,
+          "step": 0.18,
+          "fx": "rise",
+          "delay": 0,
+          "opts": {
+            "len": 0.8
+          },
+          "exit": "outUp"
+        },
+        {
+          "role": "dot",
+          "literal": "●",
+          "pos": 880,
+          "size": "xxl",
+          "color": "accent",
+          "fx": "stamp",
+          "delay": 0.45,
+          "opts": {
+            "from": 1.6
+          },
+          "exit": "outErase"
+        }
+      ]
+    },
+    {
+      "slot": "detail-b",
+      "units": 2.0,
+      "in": "shutter",
+      "in_opts": {
+        "n": 6
+      },
+      "in_d": 0.4,
+      "move": "pull",
+      "move_opts": {
+        "from": 1.45,
+        "to": 1.0
+      },
+      "text": [
+        {
+          "role": "label",
+          "literal": "02",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "ground"
+        }
+      ]
+    },
+    {
+      "slot": "detail-a",
+      "units": 1.4,
+      "in": "cut",
+      "move": "pull",
+      "move_opts": {
+        "from": 1.6,
+        "to": 1.0
+      },
+      "filter": "brightness(3.2) contrast(1.15) saturate(0.6)",
+      "text": [
+        {
+          "role": "label",
+          "literal": "03",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "ground"
+        }
+      ],
+      "fx": [
+        "punch@0.02"
+      ]
+    },
+    {
+      "slot": "solid:accent",
+      "units": 1.3,
+      "in": "cut",
+      "move": "still",
+      "needs": [
+        "word"
+      ],
+      "text": [
+        {
+          "role": "label",
+          "literal": "04",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "#111111",
+          "exit": "outErase"
+        },
+        {
+          "role": "rule",
+          "literal": "────────────────────────────",
+          "pos": 342,
+          "color": "#111111",
+          "fx": "typewriter",
+          "opts": {
+            "cps": 160
+          },
+          "exit": "outErase"
+        },
+        {
+          "role": "word",
+          "pos": 470,
+          "color": "#111111",
+          "fx": "riseChars",
+          "opts": {
+            "stagger": 0.03,
+            "len": 0.45
+          },
+          "exit": "outErase"
+        }
+      ],
+      "fx": [
+        "punch@0.4"
+      ]
+    },
+    {
+      "slot": "alt",
+      "units": 1.9,
+      "in": "typeMask",
+      "in_d": 0.8,
+      "in_opts": {
+        "lift": 2.6
+      },
+      "move": "push",
+      "move_opts": {
+        "from": 1.3,
+        "to": 1.0
+      },
+      "filter": "hue-rotate(-20deg) saturate(1.35) contrast(1.08) brightness(1.1)",
+      "text": [
+        {
+          "role": "label",
+          "literal": "05",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "ground"
+        }
+      ]
+    },
+    {
+      "slot": "solid:ground",
+      "units": 2.0,
+      "in": "shutter",
+      "in_opts": {
+        "n": 6
+      },
+      "in_d": 0.4,
+      "move": "still",
+      "needs": [
+        "tag"
+      ],
+      "text": [
+        {
+          "role": "label",
+          "literal": "06",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "exit": "outErase"
+        },
+        {
+          "role": "rule",
+          "literal": "────────────────────────────",
+          "pos": 342,
+          "color": "accent",
+          "fx": "typewriter",
+          "opts": {
+            "cps": 160
+          },
+          "exit": "outErase"
+        },
+        {
+          "role": "tag",
+          "pos": 420,
+          "stack": true,
+          "leading": 0.86,
+          "step": 0.3,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "exit": "outErase"
+        },
+        {
+          "role": "dot",
+          "literal": "●",
+          "pos": 880,
+          "size": "xxl",
+          "color": "accent",
+          "fx": "stamp",
+          "delay": 0.75,
+          "opts": {
+            "from": 1.6
+          },
+          "exit": "outErase"
+        }
+      ]
+    },
+    {
+      "slot": "silhouette",
+      "units": 1.7,
+      "in": "shutter",
+      "in_opts": {
+        "n": 6,
+        "dir": "h"
+      },
+      "in_d": 0.4,
+      "move": "rise",
+      "move_opts": {
+        "amt": 240,
+        "scale": 1.25
+      },
+      "fx": [
+        "punch@0.2"
+      ],
+      "text": [
+        {
+          "role": "label",
+          "literal": "07",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "ground"
+        },
+        {
+          "role": "line",
+          "pos": 400,
+          "color": "ground",
+          "stack": true,
+          "leading": 0.8,
+          "step": 0.1,
+          "fx": "rise",
+          "delay": 0.05,
+          "opts": {
+            "len": 0.5
+          },
+          "exit": "outUp"
+        }
+      ]
+    },
+    {
+      "slot": "detail-b",
+      "units": 0.9,
+      "in": "cut",
+      "move": "spin",
+      "move_opts": {
+        "from": -24,
+        "to": 0,
+        "s0": 1.7,
+        "s1": 1.35
+      },
+      "text": [
+        {
+          "role": "label",
+          "literal": "08",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "ground"
+        }
+      ],
+      "fx": [
+        "punch@0.02"
+      ]
+    },
+    {
+      "slot": "alt",
+      "units": 0.8,
+      "in": "cut",
+      "move": "ramp",
+      "move_opts": {
+        "from": 2.1
+      },
+      "filter": "hue-rotate(-20deg) saturate(1.35) contrast(1.08) brightness(1.1)",
+      "text": [
+        {
+          "role": "label",
+          "literal": "09",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "ground"
+        }
+      ]
+    },
+    {
+      "slot": "solid:ink",
+      "units": 1.3,
+      "in": "flash",
+      "in_d": 0.26,
+      "in_opts": {
+        "color": "#F2F0EB",
+        "peak": 0.9
+      },
+      "move": "still",
+      "needs": [
+        "date"
+      ],
+      "text": [
+        {
+          "role": "label",
+          "literal": "10",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "ground"
+        },
+        {
+          "role": "date",
+          "pos": 470,
+          "color": "accent",
+          "fx": "flip",
+          "opts": {
+            "stagger": 0.05,
+            "len": 0.45
+          },
+          "exit": "outErase"
+        }
+      ]
+    },
+    {
+      "slot": "hero",
+      "units": 1.8,
+      "in": "shutter",
+      "in_opts": {
+        "n": 6
+      },
+      "in_d": 0.4,
+      "move": "push",
+      "move_opts": {
+        "from": 1.3,
+        "to": 1.0,
+        "ease": "power1.out"
+      },
+      "filter": "hue-rotate(-20deg) saturate(1.35) contrast(1.08) brightness(1.1)",
+      "text": [
+        {
+          "role": "label",
+          "literal": "11",
+          "pos": 300,
+          "fx": "typewriter",
+          "opts": {
+            "cps": 30
+          },
+          "color": "ground"
+        }
+      ],
+      "fx": [
+        "punch@0.06"
+      ]
+    }
+  ],
+  "end": {
+    "in": "cut",
+    "fn": "flip",
+    "bg": "ink",
+    "color": "#F2F0EB",
+    "face": "display",
+    "size": "xl",
+    "tracking": "0.05em",
+    "case": "upper",
+    "line": true,
+    "hold": 2.8,
+    "sfx": "impact",
+    "riser": false
+  }
+}

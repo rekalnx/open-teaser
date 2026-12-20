@@ -1,0 +1,258 @@
+{
+ "id": "luxury-noir-gold",
+ "name": "Gold Leaf",
+ "summary": "Black on gold leaf. Metallic gold cards carry one giant black Didone word, the product cut in gold monochrome, the dark hero set like a jewel on a gold field, glinting wipes and flash hits, and a black wordmark rising on gold.",
+ "fits": [
+  "watch",
+  "jewellery",
+  "spirits",
+  "fragrance",
+  "premium audio",
+  "luxury"
+ ],
+ "music": {
+  "mood": [
+   "cinematic",
+   "luxury",
+   "minimal",
+   "piano"
+  ],
+  "energy": "mid",
+  "stop": "at_end"
+ },
+ "look": {
+  "ground": "#C9A46A",
+  "ink": "#0B0906",
+  "accent": "#F4E7C5",
+  "grain": 0.04,
+  "vignette": 0.6,
+  "leak": "#E9CF98",
+  "plate_filter": "grayscale(1) sepia(0.8) saturate(1.8) contrast(1.25) brightness(1.7)"
+ },
+ "type": {
+  "display": {
+   "family": "Playfair Display",
+   "weight": 900,
+   "tracking": "-0.01em"
+  },
+  "body": {
+   "family": "Playfair Display",
+   "weight": 400,
+   "tracking": "0.01em"
+  },
+  "mono": {
+   "family": "Montserrat",
+   "weight": 700,
+   "tracking": "0.42em"
+  }
+ },
+ "roles": {
+  "hook": {
+   "face": "display",
+   "size": "l",
+   "case": "upper",
+   "cls": ""
+  },
+  "word": {
+   "face": "display",
+   "size": "fill",
+   "case": "upper",
+   "cls": ""
+  },
+  "tag": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper"
+  },
+  "line": {
+   "face": "body",
+   "size": "l",
+   "case": "none"
+  },
+  "brand": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper"
+  },
+  "date": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper"
+  }
+ },
+ "sequence": [
+  {
+   "slot": "grad:#F6E7BD,#C9A46A,#6E5026",
+   "units": 1.2,
+   "move": "still",
+   "text": [
+    {
+     "role": "hook",
+     "fx": "rise",
+     "pos": 420,
+     "stack": true,
+     "leading": 0.9,
+     "step": 0.3,
+     "color": "ink",
+     "exit": "outUp",
+     "opts": {
+      "len": 0.9
+     }
+    },
+    {
+     "role": "tag",
+     "fx": "track",
+     "pos": 760,
+     "color": "ink",
+     "delay": 1.0
+    }
+   ]
+  },
+  {
+   "slot": "detail-b",
+   "units": 1.3,
+   "in": "wipe",
+   "in_opts": {
+    "dir": "up"
+   },
+   "in_d": 0.7,
+   "move": "spin",
+   "move_opts": {
+    "from": -18,
+    "to": 10,
+    "s0": 1.45,
+    "s1": 1.15,
+    "ease": "none"
+   },
+   "fx": [
+    "leak@0.5"
+   ]
+  },
+  {
+   "slot": "alt",
+   "units": 1.1,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 1.0,
+    "to": 1.3,
+    "ease": "none"
+   },
+   "fx": [
+    "flash@0.0",
+    "punch@0.02"
+   ]
+  },
+  {
+   "slot": "grad:#F6E7BD,#C9A46A,#6E5026",
+   "units": 1.1,
+   "in": "wipe",
+   "in_opts": {
+    "dir": "left"
+   },
+   "in_d": 0.7,
+   "move": "still",
+   "needs": [
+    "word"
+   ],
+   "text": [
+    {
+     "role": "word",
+     "fx": "riseChars",
+     "pos": 560,
+     "color": "ink",
+     "exit": "outUp",
+     "opts": {
+      "len": 0.7,
+      "stagger": 0.06
+     }
+    },
+    {
+     "role": "brand",
+     "fx": "track",
+     "pos": 1100,
+     "color": "ink",
+     "delay": 0.9
+    }
+   ]
+  },
+  {
+   "slot": "silhouette",
+   "units": 1.2,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 1.0,
+    "to": 1.25,
+    "ease": "none"
+   },
+   "needs": [
+    "line"
+   ],
+   "text": [
+    {
+     "role": "line",
+     "fx": "blurIn",
+     "pos": 360,
+     "stack": true,
+     "leading": 1.0,
+     "step": 0.25,
+     "color": "accent",
+     "exit": "outBlur"
+    }
+   ],
+   "fx": [
+    "flash@0.0"
+   ]
+  },
+  {
+   "slot": "hero",
+   "units": 1.4,
+   "in": "wipe",
+   "in_opts": {
+    "dir": "up"
+   },
+   "in_d": 0.7,
+   "move": "push",
+   "move_opts": {
+    "from": 0.5,
+    "to": 0.68,
+    "ease": "none"
+   },
+   "fx": [
+    "punch@0.05"
+   ]
+  },
+  {
+   "slot": "alt",
+   "units": 1.0,
+   "in": "cut",
+   "move": "spin",
+   "move_opts": {
+    "from": -24,
+    "to": 6,
+    "s0": 1.55,
+    "s1": 1.2,
+    "ease": "none"
+   },
+   "fx": [
+    "flash@0.0",
+    "punch@0.02"
+   ]
+  }
+ ],
+ "end": {
+  "in": "wipe",
+  "fn": "rise",
+  "bg": "ground",
+  "color": "#0B0906",
+  "face": "display",
+  "size": "l",
+  "tracking": "0.06em",
+  "case": "upper",
+  "line": false,
+  "hold": 2.8,
+  "sfx": "impact",
+  "riser": true
+ }
+}

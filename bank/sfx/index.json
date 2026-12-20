@@ -1,0 +1,397 @@
+{
+ "note": "peak_at = seconds from file start to the centre of the loudest 10 ms frame (line it up with the cut). Peak-normalised to -3 dBFS before mp3 encoding (decoded peaks land at -3.4 to -4.0 dBFS), 48 kHz mp3 160 kbps, measured on the ffmpeg-decoded file. stand_in = true: the sound is a drum or synth one-shot standing in for that type; content says what it actually is (from the source title).",
+ "sfx": [
+  {
+   "id": "boom-reverb-kick",
+   "file": "boom-reverb-kick.mp3",
+   "type": "impact/boom",
+   "tags": [
+    "kick",
+    "massive",
+    "reverb",
+    "tail",
+    "drum"
+   ],
+   "stand_in": true,
+   "content": "kick drum with a long reverb tail",
+   "peak_at": 0.035,
+   "duration": 3.98,
+   "licence": "CC0",
+   "creator": "JarredGibb",
+   "title": "Big Reverb Kick 2.wav",
+   "url": "https://freesound.org/people/JarredGibb/sounds/219515"
+  },
+  {
+   "id": "impact-bigroom-kick",
+   "file": "impact-bigroom-kick.mp3",
+   "type": "impact/boom",
+   "tags": [
+    "big-kick",
+    "big-room",
+    "club",
+    "dance",
+    "electro"
+   ],
+   "stand_in": true,
+   "content": "short big-room kick drum",
+   "peak_at": 0.075,
+   "duration": 0.3,
+   "licence": "CC0",
+   "creator": "xKPL_Klawz",
+   "title": "BIG ROOM KICK [PUNCHY] (2).wav",
+   "url": "https://freesound.org/people/xKPL_Klawz/sounds/265323"
+  },
+  {
+   "id": "impact-punch-kick",
+   "file": "impact-punch-kick.mp3",
+   "type": "impact/boom",
+   "tags": [
+    "attack",
+    "fight",
+    "kick"
+   ],
+   "stand_in": true,
+   "content": "kick (first hit only)",
+   "peak_at": 0.055,
+   "duration": 0.63,
+   "licence": "CC0",
+   "creator": "annadnewby",
+   "title": "Kick 2.wav",
+   "url": "https://freesound.org/people/annadnewby/sounds/565605"
+  },
+  {
+   "id": "thump-sub-kick",
+   "file": "thump-sub-kick.mp3",
+   "type": "heartbeat/low thump",
+   "tags": [
+    "kick",
+    "bass",
+    "bass-drum",
+    "dub",
+    "dubstep"
+   ],
+   "stand_in": true,
+   "content": "sub-bass kick with reverb",
+   "peak_at": 0.145,
+   "duration": 3.98,
+   "licence": "CC0",
+   "creator": "kaonaya",
+   "title": "Kick Subbass Wakdorf Q Reverb 3.wav",
+   "url": "https://freesound.org/people/kaonaya/sounds/131350"
+  },
+  {
+   "id": "tick-analog-block",
+   "file": "tick-analog-block.mp3",
+   "type": "tick/click",
+   "tags": [
+    "analog",
+    "drum",
+    "percussion",
+    "percussive",
+    "synth"
+   ],
+   "stand_in": true,
+   "content": "analog synth woodblock-style hit",
+   "peak_at": 0.015,
+   "duration": 0.149,
+   "licence": "CC0",
+   "creator": "voxlab",
+   "title": "block _ analog _ Waldorf Pulse 2",
+   "url": "https://freesound.org/people/voxlab/sounds/671825"
+  },
+  {
+   "id": "tick-analog-hihat",
+   "file": "tick-analog-hihat.mp3",
+   "type": "tick/click",
+   "tags": [
+    "analog",
+    "drum",
+    "hihat",
+    "percussion"
+   ],
+   "stand_in": true,
+   "content": "analog hi-hat",
+   "peak_at": 0.015,
+   "duration": 0.57,
+   "licence": "CC0",
+   "creator": "voxlab",
+   "title": "Analog HiHat - Waldorf Pulse 2 _ #1-6",
+   "url": "https://freesound.org/people/voxlab/sounds/656594"
+  },
+  {
+   "id": "snare-oldschool",
+   "file": "snare-oldschool.mp3",
+   "type": "snap/clap",
+   "tags": [
+    "90s",
+    "beat",
+    "drum",
+    "hip-hop"
+   ],
+   "stand_in": true,
+   "content": "old-school snare drum (no clap or snap found)",
+   "peak_at": 0.025,
+   "duration": 0.16,
+   "licence": "CC0",
+   "creator": "Sorinious_Genious",
+   "title": "Oldschool Hip-Hop Snare 17.wav",
+   "url": "https://freesound.org/people/Sorinious_Genious/sounds/561516"
+  },
+  {
+   "id": "blip-analog-bing",
+   "file": "blip-analog-bing.mp3",
+   "type": "blip/beep UI",
+   "tags": [
+    "analog",
+    "drum",
+    "percussion",
+    "synth"
+   ],
+   "stand_in": true,
+   "content": "analog synth \"bing\" hit",
+   "peak_at": 0.015,
+   "duration": 0.7,
+   "licence": "CC0",
+   "creator": "voxlab",
+   "title": "Bing 2 _ analog _ Waldorf Pulse 2",
+   "url": "https://freesound.org/people/voxlab/sounds/671823"
+  },
+  {
+   "id": "blip-menu-fx",
+   "file": "blip-menu-fx.mp3",
+   "type": "blip/beep UI",
+   "tags": [
+    "application",
+    "blip",
+    "bright",
+    "button",
+    "click",
+    "design"
+   ],
+   "stand_in": false,
+   "content": null,
+   "peak_at": 0.055,
+   "duration": 0.25,
+   "licence": "CC0",
+   "creator": "Nightflame",
+   "title": "Menu FX 03 (normal).wav",
+   "url": "https://freesound.org/people/Nightflame/sounds/422514"
+  },
+  {
+   "id": "blip-menu-fx-up",
+   "file": "blip-menu-fx-up.mp3",
+   "type": "blip/beep UI",
+   "tags": [
+    "blip",
+    "bright",
+    "design",
+    "click",
+    "select",
+    "sparkle"
+   ],
+   "stand_in": false,
+   "content": null,
+   "peak_at": 0.085,
+   "duration": 0.255,
+   "licence": "CC0",
+   "creator": "Nightflame",
+   "title": "Menu FX 03 (ascending).wav",
+   "url": "https://freesound.org/people/Nightflame/sounds/422516"
+  },
+  {
+   "id": "whoosh-air",
+   "file": "whoosh-air.mp3",
+   "type": "whoosh",
+   "tags": [
+    "air",
+    "pass",
+    "soft"
+   ],
+   "peak_at": 0.5,
+   "duration": 0.9,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "whoosh-fast",
+   "file": "whoosh-fast.mp3",
+   "type": "whoosh",
+   "tags": [
+    "fast",
+    "whip",
+    "short"
+   ],
+   "peak_at": 0.22,
+   "duration": 0.45,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "whoosh-deep",
+   "file": "whoosh-deep.mp3",
+   "type": "whoosh",
+   "tags": [
+    "deep",
+    "heavy",
+    "cinematic"
+   ],
+   "peak_at": 0.8,
+   "duration": 1.4,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "swish-short",
+   "file": "swish-short.mp3",
+   "type": "swish",
+   "tags": [
+    "swish",
+    "light",
+    "short"
+   ],
+   "peak_at": 0.12,
+   "duration": 0.3,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "riser-sweep",
+   "file": "riser-sweep.mp3",
+   "type": "riser",
+   "tags": [
+    "riser",
+    "build",
+    "tension"
+   ],
+   "peak_at": 2.38,
+   "duration": 2.4,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "swell-reverse",
+   "file": "swell-reverse.mp3",
+   "type": "swell",
+   "tags": [
+    "reverse",
+    "swell",
+    "soft"
+   ],
+   "peak_at": 1.56,
+   "duration": 1.6,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "impact-subdrop",
+   "file": "impact-subdrop.mp3",
+   "type": "impact/sub-drop",
+   "tags": [
+    "impact",
+    "sub",
+    "drop",
+    "boom"
+   ],
+   "peak_at": 0.01,
+   "duration": 1.6,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "braam-low",
+   "file": "braam-low.mp3",
+   "type": "impact/braam",
+   "tags": [
+    "impact",
+    "braam",
+    "trailer",
+    "brass"
+   ],
+   "peak_at": 0.18,
+   "duration": 2.6,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "glitch-burst",
+   "file": "glitch-burst.mp3",
+   "type": "glitch",
+   "tags": [
+    "glitch",
+    "digital",
+    "stutter"
+   ],
+   "peak_at": 0.05,
+   "duration": 0.4,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "glitch-data",
+   "file": "glitch-data.mp3",
+   "type": "glitch",
+   "tags": [
+    "glitch",
+    "data",
+    "beeps"
+   ],
+   "peak_at": 0.02,
+   "duration": 0.5,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "tick-shutter",
+   "file": "tick-shutter.mp3",
+   "type": "tick",
+   "tags": [
+    "shutter",
+    "click",
+    "camera"
+   ],
+   "peak_at": 0.005,
+   "duration": 0.2,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  },
+  {
+   "id": "shimmer-high",
+   "file": "shimmer-high.mp3",
+   "type": "shimmer",
+   "tags": [
+    "shimmer",
+    "sparkle",
+    "soft",
+    "luxury"
+   ],
+   "peak_at": 0.35,
+   "duration": 1.8,
+   "licence": "CC0",
+   "creator": "rekalnx",
+   "title": "synthesized with ffmpeg",
+   "synth": true
+  }
+ ]
+}
