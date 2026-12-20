@@ -19,8 +19,8 @@ python3 scripts/build.py teaser.json out/ --seed 3   # build; --seed picks betwe
   "fits": ["tech", "audio", "premium"],
   "music": {"mood": ["cinematic", "electronic"], "energy": "low|mid|high", "stop": "at_end|ring", "volume": 1},
   "look": {"ground": "#050506", "ink": "#EDEDE8", "accent": "#hex (only if the style owns its accent)",
-           "grain": 0.12, "vignette": 1 (0 = off), "letterbox": false, "leak": "#hex", "bokeh": "#hex",
-           "grade": {"tint": "#7FB2FF", "level": 0.2}, "plate_filter": "brightness(1.2) contrast(1.1)"},
+           "grain": 0.12, "vignette": 1 (0 = off), "letterbox": false (16:9 only; ignored in 9:16), "leak": "#hex", "bokeh": "#hex",
+           "grade": {"tint": "#7FB2FF", "level": 0.2, "over_product": false}, "plate_filter": "brightness(1.2) contrast(1.1)"},
   "type": {"display": {"family": "Inter", "weight": 900, "tracking": "-0.04em", "italic": false},
            "body": {...}, "mono": {...}},
   "roles": {"hook": {"face": "display", "size": "l", "case": "upper|lower|none", "color": "ink|accent|ground|#hex", "cls": "tk-shadow"}},
@@ -65,7 +65,7 @@ Roboto, Open Sans, Lato, Poppins. Condensed faces (League Gothic, Oswald) let on
 - moves: push (from, to, ease), pull, ramp (fast settle from `from`), hero (power3.inOut reveal, len), drift (scale, x, y),
   pan (dir, amt), rise (amt), spin (from, to, s0, s1), rack (focus pull), tilt (3D), still
 - type `fx`: pop, rise, riseChars, slam, cascade, blurIn, track (spread), stretch, flip, split, stamp, glow, scramble,
-  typewriter (cps), highlight (color), fillIn, count (from, to), swap (words, gap); exits: outUp, outBlur, outErase, outScatter
+  typewriter (cps), highlight (color; a bar behind type: only where the bar is the idea and the type needs it to read), fillIn, count (from, to), swap (words, gap); exits: outUp, outBlur, outErase, outScatter
 - end `fn`: rise, track, slam, glow, line, split, outline, flip, scramble (logo files always use `logo`)
 
 ### End card
@@ -81,12 +81,15 @@ skipped, `leak` and `burn` transitions become `dissolve` and `dip`. Brightness i
 by auto exposure from each picture's luma (set `look.exposure` for a darker or brighter target); `hue-rotate` is
 dropped unless `look.keep_hue` is true, so the product keeps its own colours.
 
+`grade` tints the whole frame, product included, so the composer applies it only when `"over_product": true`
+(styles whose idea is the tint, like a CRT cast). Otherwise the product keeps its own colour.
+
 ## The bar
 Measured on brand teasers (Samsung, Apple, Nothing, Figma, Vercel, Linear, Raycast, Arc). A style ships only if:
 1. Something moves in most frames: transitions that carry motion across the cut, moves on every still, type that animates.
 2. The palette is held: ground + ink + at most one or two accents. Grade and grain make every shot one film.
 3. Type is a design element, not a caption: either very large (fills the column) or very small and deliberate.
-4. One idea carries it (a word made of the material, colour blocks against product, a countdown, a signal glitch...).
+4. One idea carries it (a word made of the material, colour blocks against product, a signal glitch...).
 5. Cuts land on beats; at least one hit point (punch, flash, slam) per 4-5 s; the end card lands on the last strong beat.
 6. Nothing reads as a slideshow: no shot is just a still with a fade.
 7. No two styles in the bank look alike at a glance: different type, palette treatment, rhythm and transitions.

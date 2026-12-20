@@ -1,6 +1,6 @@
 # QA gates
 
-Run `scripts/qa.py <video> --cuts <beat-sheet cuts>` on the draft and on the final. Then look at the contact sheet frame by frame against the checklist (frames are about every 0.5 s; one may already show the next shot). Fix, re-render, re-check. Only `frame0` (9:16 only; INFO for 16:9) and `end hold` FAIL; every WARN still needs a reason before delivery.
+Run `scripts/qa.py <video>` on the draft and on the final (it reads the cuts from the project's `build.json`; pass `--cuts` only for a hand-built teaser). Then look at the contact sheet frame by frame against the checklist (frames are about every 0.5 s; one may already show the next shot). Fix, re-render, re-check. Only `frame0` (9:16 only; INFO for 16:9) and `end hold` FAIL; every WARN still needs a reason before delivery.
 
 ## Measured by qa.py
 
@@ -40,6 +40,6 @@ Run `scripts/qa.py <video> --cuts <beat-sheet cuts>` on the draft and on the fin
 
 ## Before sending
 
-- Final render at default quality (not draft). For Telegram (bots send at most 50 MB): `--crf 20` gave 28-41 MB for 20 s of 1080x1920 picture-heavy film, `--crf 23` ~13 MB; the default came out at 62 MB.
+- Final render with `--crf 20` (not draft). For Telegram (bots send at most 50 MB): `--crf 20` gave 28-41 MB for 20 s of 1080x1920 picture-heavy film, `--crf 23` ~13 MB; the default came out at 62 MB.
 - `npx hyperframes preview --stop` if a preview ran.
 - The reply: file, length, aspect, the concept in one line, the placeholders still in it. Last line `[[as_document]]` (Telegram keeps full quality).

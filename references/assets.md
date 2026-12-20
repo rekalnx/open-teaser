@@ -11,7 +11,7 @@ So the teaser is built from a **pack** of the product's own pictures. The skill'
 | `img/hero.jpg` | the whole product, 3/4 view, lit, on a clean ground | 3:4 or 4:5, >= 1440x1920 | the reveal, after a silhouette |
 | `img/detail-a.jpg` | a texture macro (fabric, grain, knurl, print, skin of the material) | >= 1440x1920 | the hook: fills the frame from frame 0 |
 | `img/detail-b.jpg` | a macro that reads when it turns (machined metal, a dial, a lens, a ring) | >= 1440x1920 | spin + focus pull; fills the one big word |
-| `img/top.jpg` | a second angle; a round product seen from above works best | square, >= 1400 | turn and settle, accent glow |
+| `img/top.jpg` (slot `alt`) | a second angle; a round product seen from above works best | square, >= 1400 | turn and settle, accent glow |
 | `img/silhouette.jpg` | the product rim-lit on black, no front light | 3:4 | concealment before the reveal |
 | `clip/clip-a.mp4` | 3-6 s of something moving: a light turning on, a mechanism, a pour | 9:16 or larger | the one moving-footage shot |
 | logo | SVG or transparent PNG | | the end card (else the name in type) |

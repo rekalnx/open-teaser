@@ -1,32 +1,189 @@
 {
-  "id": "luxe-serif",
-  "name": "Luxe Serif",
-  "summary": "Slow luxury. Warm grade, letterbox, italic serif, light leaks and film burns between macro shots, gold bokeh, a glowing wordmark.",
-  "fits": ["fragrance", "jewellery", "fashion", "watch", "candle", "premium beauty"],
-  "music": {"mood": ["ambient", "piano", "luxury", "calm"], "energy": "low", "stop": "at_end"},
-  "look": {"ground": "#0E0A07", "ink": "#F3EBDD", "grain": 0.1, "vignette": 1, "letterbox": true, "leak": "#FFB36B", "bokeh": "#FFD39A",
-           "grade": {"tint": "#FF9A50", "level": 0.22}, "plate_filter": "brightness(1.2) contrast(1.05) saturate(0.9)"},
-  "type": {
-    "display": {"family": "Playfair Display", "weight": 400, "tracking": "-0.01em", "italic": true},
-    "body": {"family": "EB Garamond", "weight": 400, "tracking": "0.02em"},
-    "mono": {"family": "EB Garamond", "weight": 400, "tracking": "0.32em"}
-  },
-  "roles": {
-    "hook": {"face": "display", "size": "m"},
-    "word": {"face": "display", "size": "xxl", "color": "accent"},
-    "tag": {"face": "mono", "size": "xs", "case": "upper"},
-    "line": {"face": "body", "size": "s"}
-  },
-  "sequence": [
-    {"slot": "detail-a", "units": 3.2, "move": "drift", "move_opts": {"scale": 1.2},
-     "text": [{"role": "hook", "fx": "blurIn", "pos": "upper", "opts": {"stagger": 0.14, "len": 1.0}}], "fx": ["bokeh"]},
-    {"slot": "detail-b", "units": 3, "in": "leak", "move": "pan", "move_opts": {"dir": "right", "amt": 160},
-     "text": [{"role": "tag", "fx": "track", "pos": "top", "opts": {"spread": 26, "len": 1.4}}]},
-    {"slot": "silhouette", "units": 2.6, "in": "dissolve", "in_d": 1.0, "move": "push", "move_opts": {"from": 1.0, "to": 1.08}},
-    {"slot": "clip-a", "units": 3, "in": "burn", "move": "push", "move_opts": {"from": 1.02, "to": 1.1}, "fallback": "alt"},
-    {"slot": "blur:detail-b", "units": 2.6, "in": "dissolve", "move": "push", "move_opts": {"from": 1.1, "to": 1.2}, "needs": ["word"],
-     "text": [{"role": "word", "fx": "rise", "pos": "upper", "opts": {"len": 1.0}}], "fx": ["bokeh"]},
-    {"slot": "hero", "units": 3.4, "in": "leak", "move": "hero", "move_opts": {"from": 1.18, "len": 3.0}}
+ "id": "luxe-serif",
+ "name": "Luxe Serif",
+ "summary": "Slow luxury. Warm grade, italic serif, slow dissolves between macro shots, a glowing wordmark (letterbox only in 16:9).",
+ "fits": [
+  "fragrance",
+  "jewellery",
+  "fashion",
+  "watch",
+  "candle",
+  "premium beauty"
+ ],
+ "music": {
+  "mood": [
+   "ambient",
+   "piano",
+   "luxury",
+   "calm"
   ],
-  "end": {"in": "dip", "fn": "glow", "case": "none", "size": "l", "tracking": "0.08em", "face": "display", "line": true, "hold": 3.0, "sfx": "swell", "riser": false}
+  "energy": "low",
+  "stop": "at_end"
+ },
+ "look": {
+  "ground": "#0E0A07",
+  "ink": "#F3EBDD",
+  "grain": 0.1,
+  "vignette": 1,
+  "leak": "#FFB36B",
+  "bokeh": "#FFD39A",
+  "grade": {
+   "tint": "#FF9A50",
+   "level": 0.22
+  },
+  "plate_filter": "brightness(1.2) contrast(1.05) saturate(0.9)"
+ },
+ "type": {
+  "display": {
+   "family": "Playfair Display",
+   "weight": 400,
+   "tracking": "-0.01em",
+   "italic": true
+  },
+  "body": {
+   "family": "EB Garamond",
+   "weight": 400,
+   "tracking": "0.02em"
+  },
+  "mono": {
+   "family": "EB Garamond",
+   "weight": 400,
+   "tracking": "0.32em"
+  }
+ },
+ "roles": {
+  "hook": {
+   "face": "display",
+   "size": "m"
+  },
+  "word": {
+   "face": "display",
+   "size": "xxl",
+   "color": "accent"
+  },
+  "tag": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper"
+  },
+  "line": {
+   "face": "body",
+   "size": "s"
+  }
+ },
+ "sequence": [
+  {
+   "slot": "detail-a",
+   "units": 3.2,
+   "move": "drift",
+   "move_opts": {
+    "scale": 1.2
+   },
+   "text": [
+    {
+     "role": "hook",
+     "fx": "blurIn",
+     "pos": "upper",
+     "opts": {
+      "stagger": 0.14,
+      "len": 1.0
+     }
+    }
+   ],
+   "fx": [
+    "bokeh"
+   ]
+  },
+  {
+   "slot": "detail-b",
+   "units": 3,
+   "in": "leak",
+   "move": "pan",
+   "move_opts": {
+    "dir": "right",
+    "amt": 160
+   },
+   "text": [
+    {
+     "role": "tag",
+     "fx": "track",
+     "pos": "top",
+     "opts": {
+      "spread": 26,
+      "len": 1.4
+     }
+    }
+   ]
+  },
+  {
+   "slot": "silhouette",
+   "units": 2.6,
+   "in": "dissolve",
+   "in_d": 1.0,
+   "move": "push",
+   "move_opts": {
+    "from": 1.0,
+    "to": 1.08
+   }
+  },
+  {
+   "slot": "clip-a",
+   "units": 3,
+   "in": "burn",
+   "move": "push",
+   "move_opts": {
+    "from": 1.02,
+    "to": 1.1
+   },
+   "fallback": "alt"
+  },
+  {
+   "slot": "blur:detail-b",
+   "units": 2.6,
+   "in": "dissolve",
+   "move": "push",
+   "move_opts": {
+    "from": 1.1,
+    "to": 1.2
+   },
+   "needs": [
+    "word"
+   ],
+   "text": [
+    {
+     "role": "word",
+     "fx": "rise",
+     "pos": "upper",
+     "opts": {
+      "len": 1.0
+     }
+    }
+   ],
+   "fx": [
+    "bokeh"
+   ]
+  },
+  {
+   "slot": "hero",
+   "units": 3.4,
+   "in": "leak",
+   "move": "hero",
+   "move_opts": {
+    "from": 1.18,
+    "len": 3.0
+   }
+  }
+ ],
+ "end": {
+  "in": "dip",
+  "fn": "glow",
+  "case": "none",
+  "size": "l",
+  "tracking": "0.08em",
+  "face": "display",
+  "line": true,
+  "hold": 3.0,
+  "sfx": "swell",
+  "riser": false
+ }
 }

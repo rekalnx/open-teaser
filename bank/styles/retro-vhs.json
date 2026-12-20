@@ -29,7 +29,8 @@
   "leak": "#FF6A2B",
   "grade": {
    "tint": "repeating-linear-gradient(0deg, #000000 0px, #000000 3px, #FF6A5A 3px, #FF6A5A 9px)",
-   "level": 0.55
+   "level": 0.55,
+   "over_product": true
   },
   "plate_filter": "contrast(1.2) saturate(2.4) brightness(1.55) hue-rotate(-18deg)"
  },

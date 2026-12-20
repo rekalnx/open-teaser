@@ -11,7 +11,7 @@ Ask once, in one message. Short questions, numbered, so the person can answer "1
 5. **Logo** - an SVG or transparent PNG file. "None" means the name is set in type.
 6. **Colours** - brand hex codes, or "take them from the logo/site" (then extract them: the `design-dna` skill if installed, or read the SVG fills).
 7. **Pictures** - the most important answer. Ask them to send pictures as files, not as chat photos (those arrive compressed). Ask for: one photo of the whole product, two close-ups of the material, one from another angle (from above for round things), one dark one with only the edges lit, a 3-6 s clip of something moving, and the logo. Anything is better than nothing (`assets.md`).
-8. **Format** - 9:16 (Reels, TikTok, Shorts) or 16:9 (YouTube, web), and length. Default 9:16, 15 s.
+8. **Format** - 9:16 (Reels, TikTok, Shorts) or 16:9 (YouTube, web), and length. Default 9:16, 20 s.
 9. **Copy language** - English, Bahasa Indonesia, other.
 10. **Music** - a track they have the rights to, or "find one" (CC0 / CC BY from Openverse, credited), or the template's own track.
 
@@ -29,8 +29,8 @@ RELEASE with no product assets is not possible honestly: say so and offer PRE-RE
 
 ## Defaults when nobody answers
 
-- Mode: with product photos and a date, RELEASE-shaped `product-20s` (the lit hero at 69%). PRE-RELEASE only when the person says the product is secret.
-- With pictures: `templates/product-20s` (9:16, 20 s). Without: the fallback ladder in `assets.md`; the last rung is `templates/vertical-15s` (PRE-RELEASE, 15 s, type and shapes only).
+- Mode: with product photos and a date, RELEASE (the whole product shown once, late). PRE-RELEASE only when the person says the product is secret.
+- With pictures or video: the composer (`scripts/build.py`, 9:16, 20 s). Without: the fallback ladder in `assets.md`; the last rung is `templates/vertical-15s` (PRE-RELEASE, 15 s, type and shapes only).
 - Name set in type (Inter 700, letter-spaced caps), colours: ground `#07080A`, ink `#EDEDE8`, one accent picked from the product's world (and named in the note).
 - Date: "Coming soon" instead of inventing a date. A partial date ("06.06") is shown exactly as given: never add a year. Ambiguous (DD.MM vs MM.DD) or past dates: keep as given, flag in the delivery note.
 - Call to action: none unless given. Delete the template's `#end-cta` element rather than inventing one.

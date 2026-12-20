@@ -448,5 +448,10 @@
   E("logo", function (K, o, t) { var lg = $(".ec-logo", K.card); fi(lg, { scale: 1.12, opacity: 0, filter: "blur(8px)" }, { scale: 1, opacity: 1, filter: "blur(0px)", duration: 0.5, ease: "power3.out" }, t);
     TK.fx.flash({ t: t + 0.05, d: 0.25, peak: o.flash == null ? 0.25 : o.flash }); dateIn(K, t + 0.35); if (K.line) fi(K.line, { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power4.out" }, t + 0.2); });
 
+  // two-event ending (measured: Samsung, Linear, Arc): the info card drifts in, then a hard cut to the brand alone holds still
+  TK.endCut = function (card, o) { var c = $(card), cam = c && $(".cam", c);
+    ft(cam, { scale: 1 }, { scale: o.scale || 1.05, duration: Math.max(0.1, o.t - o.from), ease: "power3.inOut" }, o.from);
+    set(cam, { scale: 1 }, o.t);
+    [".ec-date", ".ec-cta", ".ec-line", ".ec-ring"].forEach(function (q) { set(c && c.querySelectorAll(q), { opacity: 0 }, o.t); }); };
   g.TK = TK;
 })(typeof window !== "undefined" ? window : this);

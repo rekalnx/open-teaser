@@ -1,366 +1,367 @@
 {
-  "id": "glitch-signal",
-  "name": "Glitch Signal",
-  "summary": "A transmission breaking through: black screen, one phosphor-cyan accent and a green CRT cast. Heavy monospace words tear in sideways, the word is cut from the material, data labels decode on every frame; glitch, stretch and scanline-shutter cuts, strobe hits and a glowing phosphor end card.",
-  "fits": [
-    "tech",
-    "gaming",
-    "audio",
-    "apps",
-    "crypto",
-    "streetwear",
-    "launch",
-    "ai"
+ "id": "glitch-signal",
+ "name": "Glitch Signal",
+ "summary": "A transmission breaking through: black screen, one phosphor-cyan accent and a green CRT cast. Heavy monospace words tear in sideways, the word is cut from the material, data labels decode on every frame; glitch, stretch and scanline-shutter cuts, strobe hits and a glowing phosphor end card.",
+ "fits": [
+  "tech",
+  "gaming",
+  "audio",
+  "apps",
+  "crypto",
+  "streetwear",
+  "launch",
+  "ai"
+ ],
+ "music": {
+  "mood": [
+   "glitch-hop",
+   "dubstep",
+   "future",
+   "bounce"
   ],
-  "music": {
-    "mood": [
-      "glitch-hop",
-      "dubstep",
-      "future",
-      "bounce"
-    ],
-    "energy": "high",
-    "stop": "at_end"
+  "energy": "high",
+  "stop": "at_end"
+ },
+ "look": {
+  "ground": "#0A0F0D",
+  "ink": "#E8EDE6",
+  "accent": "#19E6FF",
+  "grain": 0.2,
+  "vignette": 0.4,
+  "grade": {
+   "tint": "#00FF88",
+   "level": 0.08,
+   "over_product": true
   },
-  "look": {
-    "ground": "#0A0F0D",
-    "ink": "#E8EDE6",
-    "accent": "#19E6FF",
-    "grain": 0.2,
-    "vignette": 0.4,
-    "grade": {
-      "tint": "#00FF88",
-      "level": 0.08
-    },
-    "plate_filter": "brightness(1.3) contrast(1.25) saturate(0.35)"
+  "plate_filter": "brightness(1.3) contrast(1.25) saturate(0.35)"
+ },
+ "type": {
+  "display": {
+   "family": "Source Code Pro",
+   "weight": 900,
+   "tracking": "-0.03em"
   },
-  "type": {
-    "display": {
-      "family": "Source Code Pro",
-      "weight": 900,
-      "tracking": "-0.03em"
-    },
-    "body": {
-      "family": "IBM Plex Mono",
-      "weight": 500,
-      "tracking": "0"
-    },
-    "mono": {
-      "family": "Source Code Pro",
-      "weight": 600,
-      "tracking": "0.16em"
-    }
+  "body": {
+   "family": "IBM Plex Mono",
+   "weight": 500,
+   "tracking": "0"
   },
-  "roles": {
-    "hook": {
-      "face": "display",
-      "size": "l",
-      "case": "upper",
-      "cls": ""
-    },
-    "word": {
-      "face": "display",
-      "size": "fill",
-      "case": "upper",
-      "color": "accent",
-      "cls": ""
-    },
-    "tag": {
-      "face": "mono",
-      "size": "xs",
-      "case": "upper"
-    },
-    "line": {
-      "face": "display",
-      "size": "l",
-      "case": "lower",
-      "color": "accent",
-      "cls": ""
-    },
-    "label": {
-      "face": "mono",
-      "size": "xs",
-      "case": "upper",
-      "color": "accent"
-    }
-  },
-  "sequence": [
-    {
-      "slot": "solid:ground",
-      "units": 1.2,
-      "move": "still",
-      "text": [
-        {
-          "role": "label",
-          "literal": "> incoming transmission_",
-          "pos": 300,
-          "fx": "typewriter",
-          "opts": {
-            "cps": 30
-          }
-        },
-        {
-          "role": "hook",
-          "pos": 480,
-          "stack": true,
-          "leading": 0.86,
-          "step": 0.12,
-          "fx": "split",
-          "delay": 0,
-          "opts": {
-            "len": 0.55
-          },
-          "exit": "outBlur"
-        },
-        {
-          "role": "label",
-          "literal": "rx 087%",
-          "pos": 1150,
-          "fx": "scramble",
-          "opts": {
-            "len": 0.5
-          },
-          "color": "#E8EDE6",
-          "delay": 0.3
-        }
-      ]
-    },
-    {
-      "slot": "detail-b",
-      "units": 2.1,
-      "in": "glitch",
-      "in_d": 0.2,
-      "move": "pull",
-      "move_opts": {
-        "from": 1.6,
-        "to": 1.0
-      },
-      "text": [
-        {
-          "role": "label",
-          "literal": "[01] surface scan",
-          "pos": 300,
-          "fx": "typewriter",
-          "opts": {
-            "cps": 30
-          }
-        }
-      ],
-      "fx": [
-        "flash@0",
-        "strobe@0.6"
-      ]
-    },
-    {
-      "slot": "detail-a",
-      "units": 2.3,
-      "in": "stretch",
-      "move": "pan",
-      "move_opts": {
-        "dir": "right",
-        "amt": 280,
-        "scale": 1.35
-      },
-      "filter": "brightness(3.6) contrast(1.1) saturate(0.15)",
-      "text": [
-        {
-          "role": "tag",
-          "pos": 300,
-          "fx": "scramble",
-          "opts": {
-            "len": 0.7
-          }
-        }
-      ],
-      "fx": [
-        "shake@0.45"
-      ]
-    },
-    {
-      "slot": "solid:ground",
-      "units": 1.15,
-      "in": "glitch",
-      "move": "still",
-      "needs": [
-        "word"
-      ],
-      "text": [
-        {
-          "role": "label",
-          "literal": "decoding...",
-          "pos": 300,
-          "fx": "typewriter",
-          "opts": {
-            "cps": 30
-          },
-          "exit": "outBlur"
-        },
-        {
-          "role": "word",
-          "pos": 470,
-          "fx": "split",
-          "delay": 0.05,
-          "fill": "detail-a",
-          "lift": 7,
-          "opts": {
-            "len": 0.5
-          },
-          "exit": "outScatter"
-        }
-      ],
-      "fx": [
-        "strobe@0.7"
-      ]
-    },
-    {
-      "slot": "alt",
-      "units": 2.6,
-      "in": "shutter",
-      "in_opts": {
-        "n": 16,
-        "dir": "h"
-      },
-      "in_d": 0.45,
-      "move": "pan",
-      "move_opts": {
-        "dir": "right",
-        "amt": 240,
-        "scale": 1.3
-      },
-      "text": [
-        {
-          "role": "label",
-          "literal": "[02] macro x4",
-          "pos": 300,
-          "fx": "scramble",
-          "opts": {
-            "len": 0.5
-          }
-        }
-      ],
-      "fx": [
-        "shake@0.5"
-      ]
-    },
-    {
-      "slot": "blur:detail-b",
-      "units": 1.6,
-      "in": "cut",
-      "move": "push",
-      "move_opts": {
-        "from": 1.1,
-        "to": 1.35
-      },
-      "text": [
-        {
-          "role": "line",
-          "pos": 440,
-          "stack": true,
-          "leading": 0.9,
-          "step": 0.3,
-          "fx": "typewriter",
-          "opts": {
-            "cps": 30
-          },
-          "exit": "outBlur"
-        }
-      ],
-      "fx": [
-        "strobe@0"
-      ]
-    },
-    {
-      "slot": "silhouette",
-      "units": 0.6,
-      "in": "glitch",
-      "move": "ramp",
-      "move_opts": {
-        "from": 1.5
-      },
-      "text": []
-    },
-    {
-      "slot": "detail-a",
-      "units": 0.55,
-      "in": "glitch",
-      "move": "ramp",
-      "move_opts": {
-        "from": 1.8
-      },
-      "filter": "brightness(3.6) contrast(1.1) saturate(0.15)",
-      "text": []
-    },
-    {
-      "slot": "alt",
-      "units": 0.55,
-      "in": "glitch",
-      "move": "spin",
-      "move_opts": {
-        "from": 24,
-        "to": 0,
-        "s0": 1.6,
-        "s1": 1.2
-      },
-      "text": [],
-      "fx": [
-        "shake@0.1"
-      ]
-    },
-    {
-      "slot": "detail-b",
-      "units": 0.5,
-      "in": "stretch",
-      "in_opts": {
-        "axis": "y"
-      },
-      "move": "ramp",
-      "move_opts": {
-        "from": 1.7
-      },
-      "text": [],
-      "fx": [
-        "strobe@0.3"
-      ]
-    },
-    {
-      "slot": "hero",
-      "units": 2.7,
-      "in": "glitch",
-      "move": "push",
-      "move_opts": {
-        "from": 1.3,
-        "to": 1.0
-      },
-      "text": [
-        {
-          "role": "label",
-          "literal": "signal locked",
-          "pos": 300,
-          "fx": "typewriter",
-          "opts": {
-            "cps": 30
-          },
-          "delay": 0.2
-        }
-      ],
-      "fx": [
-        "punch@0.05",
-        "strobe@0.96"
-      ]
-    }
-  ],
-  "end": {
-    "in": "cut",
-    "fn": "glow",
-    "bg": "ground",
-    "color": "accent",
-    "face": "display",
-    "size": "xl",
-    "tracking": "0.14em",
-    "case": "upper",
-    "line": false,
-    "hold": 2.8,
-    "sfx": "impact",
-    "riser": true
+  "mono": {
+   "family": "Source Code Pro",
+   "weight": 600,
+   "tracking": "0.16em"
   }
+ },
+ "roles": {
+  "hook": {
+   "face": "display",
+   "size": "l",
+   "case": "upper",
+   "cls": ""
+  },
+  "word": {
+   "face": "display",
+   "size": "fill",
+   "case": "upper",
+   "color": "accent",
+   "cls": ""
+  },
+  "tag": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper"
+  },
+  "line": {
+   "face": "display",
+   "size": "l",
+   "case": "lower",
+   "color": "accent",
+   "cls": ""
+  },
+  "label": {
+   "face": "mono",
+   "size": "xs",
+   "case": "upper",
+   "color": "accent"
+  }
+ },
+ "sequence": [
+  {
+   "slot": "solid:ground",
+   "units": 1.2,
+   "move": "still",
+   "text": [
+    {
+     "role": "label",
+     "literal": "> incoming transmission_",
+     "pos": 300,
+     "fx": "typewriter",
+     "opts": {
+      "cps": 30
+     }
+    },
+    {
+     "role": "hook",
+     "pos": 480,
+     "stack": true,
+     "leading": 0.86,
+     "step": 0.12,
+     "fx": "split",
+     "delay": 0,
+     "opts": {
+      "len": 0.55
+     },
+     "exit": "outBlur"
+    },
+    {
+     "role": "label",
+     "literal": "rx 087%",
+     "pos": 1150,
+     "fx": "scramble",
+     "opts": {
+      "len": 0.5
+     },
+     "color": "#E8EDE6",
+     "delay": 0.3
+    }
+   ]
+  },
+  {
+   "slot": "detail-b",
+   "units": 2.1,
+   "in": "glitch",
+   "in_d": 0.2,
+   "move": "pull",
+   "move_opts": {
+    "from": 1.6,
+    "to": 1.0
+   },
+   "text": [
+    {
+     "role": "label",
+     "literal": "[01] surface scan",
+     "pos": 300,
+     "fx": "typewriter",
+     "opts": {
+      "cps": 30
+     }
+    }
+   ],
+   "fx": [
+    "flash@0",
+    "strobe@0.6"
+   ]
+  },
+  {
+   "slot": "detail-a",
+   "units": 2.3,
+   "in": "stretch",
+   "move": "pan",
+   "move_opts": {
+    "dir": "right",
+    "amt": 280,
+    "scale": 1.35
+   },
+   "filter": "brightness(3.6) contrast(1.1) saturate(0.15)",
+   "text": [
+    {
+     "role": "tag",
+     "pos": 300,
+     "fx": "scramble",
+     "opts": {
+      "len": 0.7
+     }
+    }
+   ],
+   "fx": [
+    "shake@0.45"
+   ]
+  },
+  {
+   "slot": "solid:ground",
+   "units": 1.15,
+   "in": "glitch",
+   "move": "still",
+   "needs": [
+    "word"
+   ],
+   "text": [
+    {
+     "role": "label",
+     "literal": "decoding...",
+     "pos": 300,
+     "fx": "typewriter",
+     "opts": {
+      "cps": 30
+     },
+     "exit": "outBlur"
+    },
+    {
+     "role": "word",
+     "pos": 470,
+     "fx": "split",
+     "delay": 0.05,
+     "fill": "detail-a",
+     "lift": 7,
+     "opts": {
+      "len": 0.5
+     },
+     "exit": "outScatter"
+    }
+   ],
+   "fx": [
+    "strobe@0.7"
+   ]
+  },
+  {
+   "slot": "alt",
+   "units": 2.6,
+   "in": "shutter",
+   "in_opts": {
+    "n": 16,
+    "dir": "h"
+   },
+   "in_d": 0.45,
+   "move": "pan",
+   "move_opts": {
+    "dir": "right",
+    "amt": 240,
+    "scale": 1.3
+   },
+   "text": [
+    {
+     "role": "label",
+     "literal": "[02] macro x4",
+     "pos": 300,
+     "fx": "scramble",
+     "opts": {
+      "len": 0.5
+     }
+    }
+   ],
+   "fx": [
+    "shake@0.5"
+   ]
+  },
+  {
+   "slot": "blur:detail-b",
+   "units": 1.6,
+   "in": "cut",
+   "move": "push",
+   "move_opts": {
+    "from": 1.1,
+    "to": 1.35
+   },
+   "text": [
+    {
+     "role": "line",
+     "pos": 440,
+     "stack": true,
+     "leading": 0.9,
+     "step": 0.3,
+     "fx": "typewriter",
+     "opts": {
+      "cps": 30
+     },
+     "exit": "outBlur"
+    }
+   ],
+   "fx": [
+    "strobe@0"
+   ]
+  },
+  {
+   "slot": "silhouette",
+   "units": 0.6,
+   "in": "glitch",
+   "move": "ramp",
+   "move_opts": {
+    "from": 1.5
+   },
+   "text": []
+  },
+  {
+   "slot": "detail-a",
+   "units": 0.55,
+   "in": "glitch",
+   "move": "ramp",
+   "move_opts": {
+    "from": 1.8
+   },
+   "filter": "brightness(3.6) contrast(1.1) saturate(0.15)",
+   "text": []
+  },
+  {
+   "slot": "alt",
+   "units": 0.55,
+   "in": "glitch",
+   "move": "spin",
+   "move_opts": {
+    "from": 24,
+    "to": 0,
+    "s0": 1.6,
+    "s1": 1.2
+   },
+   "text": [],
+   "fx": [
+    "shake@0.1"
+   ]
+  },
+  {
+   "slot": "detail-b",
+   "units": 0.5,
+   "in": "stretch",
+   "in_opts": {
+    "axis": "y"
+   },
+   "move": "ramp",
+   "move_opts": {
+    "from": 1.7
+   },
+   "text": [],
+   "fx": [
+    "strobe@0.3"
+   ]
+  },
+  {
+   "slot": "hero",
+   "units": 2.7,
+   "in": "glitch",
+   "move": "push",
+   "move_opts": {
+    "from": 1.3,
+    "to": 1.0
+   },
+   "text": [
+    {
+     "role": "label",
+     "literal": "signal locked",
+     "pos": 300,
+     "fx": "typewriter",
+     "opts": {
+      "cps": 30
+     },
+     "delay": 0.2
+    }
+   ],
+   "fx": [
+    "punch@0.05",
+    "strobe@0.96"
+   ]
+  }
+ ],
+ "end": {
+  "in": "cut",
+  "fn": "glow",
+  "bg": "ground",
+  "color": "accent",
+  "face": "display",
+  "size": "xl",
+  "tracking": "0.14em",
+  "case": "upper",
+  "line": false,
+  "hold": 2.8,
+  "sfx": "impact",
+  "riser": true
+ }
 }

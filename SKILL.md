@@ -1,7 +1,7 @@
 ---
 name: teaser
 description: Make a short product teaser film (10-24 s, vertical 9:16 or horizontal 16:9) from the product's own photos or video, cut like a brand teaser - pick one of the edit styles in the bank (or let it pick), and a composer builds a HyperFrames project with transitions, camera moves, kinetic type, grade, music and sound effects cut on the beat, and a hard-cut end card; then a QA pass on the rendered file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
-version: 3.0.0
+version: 3.1.0
 author: rekalnx
 license: MIT
 platforms: [linux, macos, windows]
@@ -37,6 +37,8 @@ Not for explainers (dense information), tutorials, or anything longer than ~30 s
 
 ## Step 0 - before anything (every session)
 
+`${HERMES_SKILL_DIR}` below is the folder this SKILL.md is in. Set `HYPERFRAMES_NO_TELEMETRY=1` and `DO_NOT_TRACK=1` in the shell before any `npx hyperframes` command.
+
 1. `node --version` must be >= 22.19 (HyperFrames 0.10.56 requires it; distro packages are often older: install Node 22 LTS from nodesource or nvm). Then `npx hyperframes doctor` once: ffmpeg, ffprobe and Chrome must be ok. On a machine without a GPU, render with `--no-browser-gpu` if the auto probe stalls.
 2. If a `hyperframes` skill is installed, its command names win where they differ from this file (`check` vs older `lint`).
 3. Never run telemetry, account or usage commands (`events`, `usage`, `memory`, `share`, `publish`) unless the person asks.
@@ -46,7 +48,7 @@ Not for explainers (dense information), tutorials, or anything longer than ~30 s
 1. **Brief** - `references/brief.md`. Ask once, in one message: what the product is and its one key trait, brand name, date or CTA, the pictures or video (as *files*, not chat photos: chat apps compress them), logo file, accent colour, aspect (default 9:16), length (default 20 s). PRE-RELEASE (product concealed) or RELEASE (product shown). Missing answers take the defaults there; list every placeholder in the delivery note.
 2. **Pack** - `references/assets.md`. Put what arrived in a folder and look at every file. Assign files to slots by what they show: `hero` (the whole product), `detail-a` and `detail-b` (close-ups of the material), `alt` (a second angle), `silhouette` (rim-lit, dark), `clip-a` (something moving), `logo`.
    **Video instead of photos:** run `python3 ${HERMES_SKILL_DIR}/scripts/scan_video.py <video> <folder>` on each video. It prints shot changes and per-second brightness, motion and sharpness, and writes a contact sheet with timestamps. Look at the sheet and give every slot its own moment and crop from the video (see the `teaser.json` below). One good product video can fill every slot.
-3. **Concept and style** - `references/concept.md` for the one idea. Then pick a style: `python3 ${HERMES_SKILL_DIR}/scripts/build.py --list` prints every style with a one-line summary and every music track. Pick the style whose summary fits the product and the idea, or set `"style": "auto"` with `product` and `traits` and the composer ranks them (`--seed 2` and `--seed 3` give the next best). Make two or three different ones when the person wants options.
+3. **Concept and style** - `references/craft.md` rules 1-9 first: write the concept down (name, trait, device, verb), pick the mode (tease or reveal) and the shape the pack can carry (a thin pack cannot carry a fast montage). `references/concept.md` has worked ideas. Then pick a style: `python3 ${HERMES_SKILL_DIR}/scripts/build.py --list` prints every style with a one-line summary and every music track. Pick the style whose summary fits the product and the idea, or set `"style": "auto"` with `product` and `traits` and the composer ranks them (`--seed 2` and `--seed 3` give the next best). Make two or three different ones when the person wants options.
 4. **teaser.json** - write it next to the pack (paths are relative to it):
    ```json
    {"style": "noir-macro", "format": "9:16", "length": 20,
@@ -63,24 +65,24 @@ Not for explainers (dense information), tutorials, or anything longer than ~30 s
    - `music`: `"auto"` picks a bank track for the style's mood; or a bank id from `--list`; or the person's own file. Their own file needs a `<name>.beats.json` beside it: run `npx hyperframes beats <file>` and save its beat times there.
    - `accent`: the product's own colour or light. A style that owns its accent overrides it.
 5. **Build** - `python3 ${HERMES_SKILL_DIR}/scripts/build.py teaser.json out/<name>`. Read its output: a `warning: ... enlarged N x` line means that slot will look soft; lower its `zoom`, use another file, or ask for a sharper one.
-6. **Check** - in the project: `npx hyperframes check`. Fix every error. Expected and fine: `nested_structure_needs_subcomposition`, `timeline_track_too_dense`, info-level `container_overflow`. Must fix: `outside_safe_zone`, `text_below_floor`, `text_occluded`, `page_error`, `console_warning` (shorten the copy, or change the shot's `size`/`pos` in a copy of the style).
+6. **Check** - in the project: `npx hyperframes check`. Fix every error. Expected and fine: `nested_structure_needs_subcomposition`, `timeline_track_too_dense`, info-level `container_overflow`. Must fix when reported as errors (info-level lines from a style's own dissolves are fine; look at the frame): `outside_safe_zone`, `text_below_floor`, `text_occluded`, `page_error`, `console_warning` (shorten the copy, or change the shot's `size`/`pos` in a copy of the style).
 7. **Render and QA** -
    ```bash
    npx hyperframes render --quality draft -o out.mp4
    python3 ${HERMES_SKILL_DIR}/scripts/qa.py out.mp4      # reads the cuts from build.json
    ```
-   Fix every FAIL, weigh every WARN, then **look at the contact sheet** it writes, every frame, against `references/qa.md` and "The bar" in `bank/styles/README.md`. A frame that reads as a slideshow, a blown-out photo, unreadable type or an empty frame is a fail even when qa.py passes. To fix: another `--seed`, another style, or a copy of the style JSON with the shot changed (save it under a new id in `bank/styles/` only if it clears the bar).
+   Fix every FAIL, weigh every WARN, then **look at the contact sheet** it writes, every frame, against `references/qa.md`, the template tells at the end of `references/craft.md` and "The bar" in `bank/styles/README.md`. Do the three-frame test (first frame, densest frame, end card: one film, one idea?). A frame that reads as a slideshow, a blown-out photo, unreadable type or an empty frame is a fail even when qa.py passes. To fix: another `--seed`, another style, or a copy of the style JSON with the shot changed: keep the copy next to `teaser.json` and set `"style": "my-style.json"` (move it into `bank/styles/` only if it clears the bar).
 8. **Final render and delivery** - `npx hyperframes render --crf 20 -o <name>.mp4` (20 s at `--crf 20` is about 15-40 MB; Telegram bots send at most 50 MB; use `--crf 23` if bigger), run `qa.py` once more, then send the file. On Telegram, put `[[as_document]]` on the last line so it keeps full quality. The delivery note says: length, aspect, style and concept in one line, the music credit from the project's `CREDITS.md` to paste into the caption when the track is CC BY, and every placeholder still in it (type-only wordmark, invented date, soft slots).
 
-## Teaser laws (from 10 measured brand teasers; evidence in the references)
+## Teaser laws (from 10 measured brand teasers and published practice; numbers and grades in `references/craft.md`)
 
 1. **One idea.** One visual metaphor carries the film. Not a feature list.
 2. **Conceal.** PRE-RELEASE never shows the whole product lit: macro crops, silhouette, light, a fragment. Leave `hero` out of the pack: the shots that need it drop out, and the composer spreads the rest over the beats. RELEASE holds the whole product back until late too. Never invent UI, specs or a product render.
-3. **Few words.** 1-5 words per screen in 9:16. One accent colour on one word at a time.
-4. **Name and date last.** The wordmark arrives by a hard cut at 85-95% of the length and holds still to the last frame. The composer does this.
+3. **Few words.** 1-5 words per screen in 9:16. One accent colour on one word at a time. The date is a plain line, never a countdown.
+4. **Name and date last.** An info card with name and date arrives at about 80 %, keeps moving, then a hard cut to the name alone, which holds still to the last frame. The composer does this.
 5. **Sound frames the reveal.** The music stops 0.35 s before the end card; one hit lands with it. The composer does this.
-6. **Pictures carry it.** The product's own lit pictures fill the frame, at a new scale on every cut.
-7. **Cut on the music.** Every cut sits on a beat. The composer snaps them.
+6. **Pictures carry it, never on loop.** The product's own lit pictures fill the frame, at a new scale on every cut. A picture shows at most twice; a thin pack makes fewer, longer shots (the composer does this). Every shot moves.
+7. **Big changes land on sound.** Segment changes, the reveal and the name each get a hit or a drop. Ordinary cuts need not sit on beats; the composer places them near beats anyway.
 8. **Real brand assets only.** Logo from the file the person gives. Without one, the name is set in type: say so. Never redraw a logo. Never use another company's product footage or logo as the person's.
 
 ## Pitfalls
@@ -109,5 +111,5 @@ When the person wants something no style does, build by hand from a template and
 | `scripts/qa.py` | Measures the rendered file and writes a contact sheet |
 | `scripts/music.py` | Finds more CC0 / CC BY music on Openverse, cuts it, writes the credit |
 | `scripts/sfx.py` | Placeholder sound design from ffmpeg, for hand-built teasers |
-| `references/` | brief, assets, concept, structure, design, motion, sound, qa |
+| `references/` | brief, assets, concept, craft (rules with numbers and evidence grades), structure, design, motion, sound, qa |
 | `templates/` | Hand-built teasers: `product-20s`, `vertical-15s`; `asset-builder` renders a product pack in three.js for simple turned shapes (own or fictional products only) |

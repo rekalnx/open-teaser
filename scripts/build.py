@@ -113,6 +113,10 @@ def auto_style(spec, seed):
     """rank styles by how many of the spec's product and trait words appear in their fits/summary/music mood;
     the seed walks down the top three, so re-running with --seed 2, 3 gives the next-best looks"""
     words = set(re.findall(r"[a-z]+", " ".join([spec.get("product", "")] + list(spec.get("traits", []))).lower()))
+    alias = {"perfume": "fragrance", "parfum": "fragrance", "scent": "fragrance", "cologne": "fragrance", "phone": "smartphone",
+             "earbuds": "audio", "headphones": "audio", "speaker": "audio", "sneaker": "sneakers", "shoe": "sneakers",
+             "watch": "luxury", "jewelry": "luxury", "app": "software", "saas": "software", "calm": "slow", "quiet": "calm"}
+    words |= {alias[w] for w in words if w in alias}
     ranked = []
     for f in sorted(os.listdir(os.path.join(BANK, "styles"))):
         if f.endswith(".json"):
@@ -144,6 +148,8 @@ def main():
         spec["style"] = auto_style(spec, seed)
         print("style auto: %s" % spec["style"])
     style_path = os.path.join(BANK, "styles", spec["style"] + ".json")
+    if spec["style"].endswith(".json"):  # an edited copy of a style kept next to the pack
+        style_path = os.path.join(base, spec["style"])
     if not os.path.exists(style_path):
         die("no style %r in bank/styles (python3 build.py --list)" % spec["style"])
     st = load(style_path)
@@ -173,7 +179,7 @@ def main():
     if mus == "auto":
         want = set(st.get("music", {}).get("mood", []))
         energy = st.get("music", {}).get("energy")
-        scored = sorted(tracks, key=lambda t: (-len(want & set(t.get("mood", []))), t.get("energy") != energy, t["id"]))
+        scored = sorted(tracks, key=lambda t: (-len(want & set(t.get("mood", []))), t.get("beat_reliable") is False, t.get("energy") != energy, t["id"]))
         if scored:
             cands = [t for t in scored if len(want & set(t.get("mood", []))) == len(want & set(scored[0].get("mood", [])))]
             track = cands[seed % len(cands)]
@@ -197,11 +203,34 @@ def main():
     if len(beats) < 8:  # no usable grid: a steady 120 bpm grid keeps cuts even
         beats = [i * 0.5 for i in range(int(length * 2) + 1)]
 
-    end_hold = float(st.get("end", {}).get("hold", 2.6))
+    # the ending is two events: an info card (>= 1.6 s) then the brand alone for the logo hold
+    end_hold = max(float(st.get("end", {}).get("hold", 2.6)), (1.2 if length <= 15 else 2.4) + 1.6)
     body_end = length - end_hold
     seq = [s for s in st["sequence"] if not s.get("needs") or all(n in assets or n in copy and copy[n] for n in s["needs"])]
     seq = [s for s in seq if s.get("slot", "solid").split(":")[0] not in ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a")
            or s["slot"].split(":")[0] in assets or s.get("fallback")]
+    PIC = ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a")
+
+    def pic_key(s):
+        sl = s.get("slot", "solid:ground")
+        if sl.split(":")[0] in PIC and sl.split(":")[0] not in assets:
+            sl = s.get("fallback", "solid:ground")
+        k = sl.split(":")
+        return sl if k[0] == "blur" else k[0] if k[0] in PIC else None
+
+    # A picture shows at most twice, the second time at a new framing; the last use keeps its native frame.
+    # A small pack spread over many shots read as "the same three renders on loop"; the dropped shots'
+    # time goes to the rest, so a thin pack makes fewer, longer shots instead of repeats.
+    seen, keep = {}, []
+    for s in reversed(seq):
+        k = pic_key(s)
+        n = seen.get(k, 0) if k else 0
+        if k and n >= 2 and not s.get("keep"):
+            continue
+        if k:
+            seen[k] = n + 1
+        keep.append(dict(s, _reframe=bool(k and n == 1)))
+    seq = keep[::-1]
     units = [float(s.get("units", 1)) for s in seq]
     total_u = sum(units)
     # cut times: proportional targets snapped to the nearest beat, never closer than 0.45 s
@@ -222,7 +251,7 @@ def main():
     def tname(s, i):
         tn = "cut" if i == 0 else pick(s.get("in", "cut"), rnd)
         # blind review: light-leak and film-burn wipes read as stock overlays; a dissolve or a dip carries the same mood
-        return {"leak": "dissolve", "burn": "dip"}.get(tn, tn)
+        return {"leak": "dissolve", "burn": "dissolve"}.get(tn, tn)
 
     plan = []
     for i, s in enumerate(seq):
@@ -232,6 +261,8 @@ def main():
         t_in = max(0.0, cuts[i] - d * peak) if i else 0.0
         plan.append({"s": s, "trans": tn, "d": d, "t_in": round(t_in, 3), "cut": cuts[i]})
     end_tr = pick(st.get("end", {}).get("in", "cut"), rnd)
+    if end_tr not in ("cut", "dip"):  # measured 3/3: the brand card arrives by a hard cut (or through black), never a dissolve
+        end_tr = "cut"
     end_d = TRANS.get(end_tr, (0, 0))[0]
     end_in = round(end_t - end_d * TRANS.get(end_tr, (0, 0))[1], 3)
     for i, p in enumerate(plan):
@@ -268,10 +299,35 @@ def main():
                         "-frames:v", "1", "-q:v", "3", os.path.join(out, dst)], check=True)
         return dst
 
-    def crop_css(key):
+    reframe = [False]
+
+    def vcrop(key, size):
+        """crop a video slot to the frame's aspect around its focus, at its zoom, into its own file; returns the src"""
+        m = amod.get(key, {})
+        z, (fx, fy) = float(m.get("zoom", 1)), m.get("focus", [50, 50])
+        if reframe[0]:
+            z = max(z * 1.25, min(z * 1.6, 2.4 / max(W / size[0], H / size[1])))
+        if z <= 1 and "focus" not in m:
+            return None
+        sw, sh = size
+        cw, ch = (sh * W / H, sh) if sw / sh > W / H else (sw, sw * H / W)
+        cw, ch = cw / max(z, 1), ch / max(z, 1)
+        x, y = (sw - cw) * float(fx) / 100, (sh - ch) * float(fy) / 100
+        name = "assets/clip/%s-%d-%d-%d-%d.mp4" % (key, cw, ch, x, y)
+        if not os.path.exists(os.path.join(out, name)):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", assets[key], "-an", "-vf",
+                            "crop=%d:%d:%d:%d,scale=%d:%d" % (int(cw) // 2 * 2, int(ch) // 2 * 2, x, y, W, H),
+                            "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-pix_fmt", "yuv420p", os.path.join(out, name)], check=True)
+        return name
+
+    def crop_css(key, size=None):
         """zoom and focus of a slot as object-view-box / object-position (no transform: camera moves own that)"""
         m = amod.get(key, {})
         z, (fx, fy) = float(m.get("zoom", 1)), m.get("focus", [50, 50])
+        if reframe[0]:
+            # second use of a picture: a tighter crop (1.6x, or as far as the source stays sharp, never under 1.25x)
+            room = 2.4 / max(W / size[0], H / size[1]) if size else 1.6 * z
+            z = max(z * 1.25, min(z * 1.6, room))
         if z > 1:
             k = 1 - 1 / z
             return "object-view-box:inset(%.1f%% %.1f%% %.1f%% %.1f%%);" % (k * fy, k * (100 - fx), k * (100 - fy), k * fx)
@@ -319,8 +375,11 @@ def main():
         if not look.get("keep_hue"):
             f = re.sub(r"hue-rotate\([^)]*\)", "", f)  # keep the product's own colours
         f = f + (" blur(18px) brightness(0.55)" if blur else "")
-        css = ("filter:%s;" % f.strip() if f.strip() else "") + crop_css(key)
+        css = ("filter:%s;" % f.strip() if f.strip() else "") + crop_css(key, size)
         if is_video:
+            cut = vcrop(key, size)
+            if cut:
+                src, css = cut, ("filter:%s;" % f.strip() if f.strip() else "")
             vinfo[0] = {"style": css, "from": float(amod.get(key, {}).get("from", 0)), "key": key}
             return "", True, src
         return '<img class="%s" src="%s"%s>' % (cls, src, ' style="%s"' % css if css else ""), False, None
@@ -363,7 +422,7 @@ def main():
         if slot.split(":")[0] in ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a") and slot.split(":")[0] not in assets:
             slot = s.get("fallback", "solid:ground")
         filt = s.get("filter", look.get("plate_filter", ""))
-        spot[0] = 0.0
+        spot[0], reframe[0] = 0.0, s.get("_reframe", False)
         inner, is_vid, vsrc = plate_html(slot, filt, i)
         spot_html = '<div class="tk-spot" style="--sp:%.2f"></div>' % spot[0] if spot[0] > 0 else ""
         texts = []
@@ -422,6 +481,13 @@ def main():
         mv = pick(s.get("move", "push"), rnd)
         if mv and mv != "still" and not (is_vid and mv in ("spin", "tilt")):
             mo = dict(s.get("move_opts", {}))
+            if s.get("_reframe"):  # the repeat also moves the other way
+                mv = {"push": "pull", "pull": "push"}.get(mv, mv)
+                if "dir" in mo:
+                    mo["dir"] = {"left": "right", "right": "left", "up": "down", "down": "up"}.get(mo["dir"], mo["dir"])
+                for a, b in (("from", "to"),):
+                    if a in mo and b in mo:
+                        mo[a], mo[b] = mo[b], mo[a]
             mo.update(t=p["t_in"], d=dur)
             js.append("TK.move.%s(\"#%s\", %s);" % (mv, sid, json.dumps(mo)))
         # the first shot's type starts 0.3 s before frame 0, so frame 0 (the thumbnail) already shows the hook forming
@@ -509,6 +575,11 @@ def main():
         to = {"t": end_in, "d": end_d}
         js.append("TK.trans.%s(\"#s%d\", \"#end\", %s);" % (end_tr, len(plan) - 1, json.dumps(to)))
     js.append("TK.end.%s(\"#end\", {\"t\": %.3f});" % (end_fn, end_t + 0.05))
+    # logo hold by length (measured 1.0-3.6 s): the info card before it keeps moving, the brand alone after it holds still
+    logo_t, logo_cut = round(length - (1.2 if length <= 15 else 2.4), 3), None
+    if logo_t > end_t + 1.2 and (copy.get("date") or en.get("line", True)):
+        logo_cut = logo_t
+        js.append("TK.endCut(\"#end\", {\"from\": %.3f, \"t\": %.3f});" % (end_t, logo_t))
     ek = en.get("sfx", "impact")  # a riser or swell builds into the hush; a hit lands with the card
     sfx_events.append((ek, end_t - 0.35 if ek.startswith(("riser", "swell")) else end_t, 0.9))
     if en.get("riser", True):
@@ -550,9 +621,9 @@ def main():
     # grain stops crawling once the end card has landed: the card holds dead still to the last frame
     fx_js = ["TK.fx.grain({\"level\": %s, \"duration\": %.2f});" % (look.get("grain", 0.12), end_t + 0.8)]
     fx_js.append("TK.fx.vignette({\"level\": %s});" % look.get("vignette", 1))  # 0 switches it off
-    if grade:
+    if grade and grade.get("over_product"):
         fx_js.append("TK.fx.tint({\"color\": \"%s\", \"level\": %s});" % (grade.get("tint", accent), grade.get("level", 0.35)))
-    if look.get("letterbox"):
+    if look.get("letterbox") and W > H:  # bars inside a vertical frame read as a mistake, not as cinema
         fx_js.append("TK.fx.letterbox({\"t\": 0, \"d\": 0.01});")
     html = """<!doctype html>
 <!-- Teaser built by scripts/build.py from style "%(style)s" (seed %(seed)d). Edit freely; rebuilding overwrites this file. -->
@@ -604,11 +675,11 @@ def main():
     elif track:
         cred.append("- Music: %s (%s)" % (track.get("title", track["id"]), track.get("licence", "see bank/music/CREDITS.md")))
     for x in used.values():
-        cred.append("- SFX: \"%s\" by %s (%s), CC0" % (x.get("title", x["id"]), x.get("creator", "?"), x.get("url", "")))
+        cred.append("- SFX: \"%s\" by %s%s, CC0" % (x.get("title", x["id"]), x.get("creator", "?"), " (%s)" % x["url"] if x.get("url") else ""))
     with open(os.path.join(out, "CREDITS.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(cred) + "\n")
     summary = {"style": st["id"], "seed": seed, "format": fmt, "length": length, "music": track and track.get("id"),
-               "credit": track and track.get("credit"), "end_card": end_t,
+               "credit": track and track.get("credit"), "end_card": logo_cut or end_t, "info_card": end_t,
                "shots": [{"id": "s%d" % i, "slot": p["s"].get("slot"), "in": p["trans"], "cut": p["cut"], "start": p["t_in"], "end": p["t_out"]} for i, p in enumerate(plan)]}
     with open(os.path.join(out, "build.json"), "w") as f:
         json.dump(summary, f, indent=1)
