@@ -27,6 +27,12 @@ A teaser is half sound. What was measured in the brand teasers (from level and s
    python3 ${HERMES_SKILL_DIR}/scripts/music.py get <id> --out assets/audio/music.m4a --length <end-card cut minus 0.32>
    ```
    Run it from the project folder: it cuts the track, adds the fades and appends the credit to `CREDITS.md` there (delete the template's old "78 PULSE" section). Tested: 17.0 s AAC 48 kHz out, credit written. A CC BY track must be credited in the post caption. Prefer rhythmic tracks around 90-120 bpm for a cut-on-beat film.
+   The template's track is a 104 bpm pulse: it suits "precise", "bold", "premium". For a calm, soft or warm brief, find a slower track (search "ambient", "calm piano", "warm pad") and move each cut to the nearest beat:
+   ```bash
+   npx hyperframes beats .     # with the new track in the music slot; writes beats/assets/audio/music.m4a.json
+   python3 -c "import json;b=[x['time'] for x in json.load(open('beats/assets/audio/music.m4a.json'))['beats']];print([min(b,key=lambda t:abs(t-c)) for c in (3.31,5.01,6.71,9.39,11.73,13.86,17.32)])"
+   ```
+   Then move each shot's `data-start`/`data-duration`, its tweens and the sound effects by the same shift. Keep the end card at 85-90% of the length.
 3. **The product template's own track** ("78 PULSE", CC BY 4.0, credit in its `CREDITS.md`). It is cut to 17.0 s, with the beat list in `structure.md` sheet E.
 4. **Synthesized placeholders** (`scripts/sfx.py`, below), only when nothing else is reachable. Say so in the delivery note.
 

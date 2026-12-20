@@ -27,8 +27,10 @@ def run(cmd):
 def probe(path):
     r = run(["ffprobe", "-v", "error", "-show_entries",
              "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", path])
-    d = json.loads(r.stdout)
-    v = next(s for s in d["streams"] if s["codec_type"] == "video")
+    d = json.loads(r.stdout or "{}")
+    v = next((s for s in d.get("streams", []) if s["codec_type"] == "video"), None)
+    if v is None:
+        sys.exit(f"FAIL  {path}: no video stream (missing file or failed render?) {r.stderr.strip()[:200]}")
     num, den = v["r_frame_rate"].split("/")
     return {"duration": float(d["format"]["duration"]), "w": v["width"], "h": v["height"],
             "fps": float(num) / float(den), "audio": any(s["codec_type"] == "audio" for s in d["streams"])}

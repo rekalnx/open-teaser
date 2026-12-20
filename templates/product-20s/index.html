@@ -27,6 +27,11 @@
   - silhouette.jpg: mean luma 8-30, outline visible (recipes in references/assets.md).
   - grade: with a warm or cool trait, set "tint" and "ground" (references/design.md, "Grade from the trait").
   - #endring and #topglow are the example's light ring: reshape them to the product's own mark, or delete them.
+  - #word is filled with detail-b.jpg: point it at whichever macro is brightest (a dark fill shows only its outline).
+  - #hook top 700px and #tag top 296px: move them off the product's bright spot (keep y 288-840).
+  - No clip: delete <video id="clipA"> and the #clipglow div, put <img id="clipStill" class="plate" src="assets/img/medium.jpg" />
+    inside #s4 (the script gives it a slow push), and start #hit1 at 6.61 so its peak lands on the cut. All cuts stay.
+  - #endring, #topglow, #clipglow, #hero and #date can each be deleted; the script skips what is missing.
 -->
 <html lang="en" data-resolution="portrait" data-composition-variables='[
   {"id":"brand","type":"string","label":"Wordmark","default":"HALDE"},
@@ -146,12 +151,13 @@
     document.getElementById("wordmark").textContent = BRAND;
     const dateEl = document.getElementById("date");
     if (DATE) { dateEl.textContent = DATE; dateEl.style.color = ACC; } else dateEl.remove();
-    const ring = document.getElementById("endring");
-    ring.style.borderColor = ACC;
-    ring.style.boxShadow = `0 0 28px 4px ${rgba(ACC, 0.55)}, inset 0 0 18px 2px ${rgba(ACC, 0.45)}`;
-    document.getElementById("clipglow").style.background =
+    // optional elements: delete any of them from the markup and the film still builds
+    const has = (id) => !!document.getElementById(id);
+    if (has("endring")) Object.assign(document.getElementById("endring").style, { borderColor: ACC,
+      boxShadow: `0 0 28px 4px ${rgba(ACC, 0.55)}, inset 0 0 18px 2px ${rgba(ACC, 0.45)}` });
+    if (has("clipglow")) document.getElementById("clipglow").style.background =
       `radial-gradient(ellipse at center, ${rgba(ACC, 0.85)} 0%, ${rgba(ACC, 0.35)} 35%, transparent 70%)`;
-    document.getElementById("topglow").style.boxShadow =
+    if (has("topglow")) document.getElementById("topglow").style.boxShadow =
       `0 0 120px 30px ${rgba(ACC, 0.45)}, inset 0 0 90px 10px ${rgba(ACC, 0.35)}`;
 
     const fitAll = () => { fit(document.getElementById("word"), 90); fit(document.getElementById("wordmark"), 60);
@@ -174,11 +180,13 @@
       { scale: 1.0, backgroundPosition: "58% 54%", duration: 1.7, ease: "power1.out" }, 5.01);
 
     // S4 the clip's light comes on (0.6-2.0 s into the clip): the glow follows it
-    tl.fromTo("#clipglow", { opacity: 0 }, { opacity: 1, duration: 1.4, ease: "power2.in" }, 7.31);
+    if (has("clipglow")) tl.fromTo("#clipglow", { opacity: 0 }, { opacity: 1, duration: 1.4, ease: "power2.in" }, 7.31);
+    // no clip: a still in #s4 (id clipStill) gets a slow push instead
+    if (has("clipStill")) tl.fromTo("#clipStill", { scale: 1.0 }, { scale: 1.12, duration: 2.68, ease: "none" }, 6.71);
 
     // S5 top view: slow turn and settle, glow breathes once (ends inside the shot)
     tl.fromTo("#topwrap", { rotation: -12, scale: 1.12 }, { rotation: 6, scale: 1.0, duration: 2.34, ease: "power2.out" }, 9.39);
-    tl.fromTo("#topglow", { opacity: 0.55 }, { opacity: 1, duration: 1.15, ease: "sine.inOut", yoyo: true, repeat: 1 }, 9.39);
+    if (has("topglow")) tl.fromTo("#topglow", { opacity: 0.55 }, { opacity: 1, duration: 1.15, ease: "sine.inOut", yoyo: true, repeat: 1 }, 9.39);
 
     // S6 silhouette: rim light only, slow push
     tl.fromTo("#sil", { scale: 1.0, opacity: 0.85 }, { scale: 1.06, opacity: 1, duration: 2.13, ease: "none" }, 11.73);

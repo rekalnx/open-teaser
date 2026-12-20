@@ -28,6 +28,12 @@ Fewer files still work. Re-time the cuts to the beat list and drop the shot. Nev
 3. Look at every file and assign it to a slot by what it shows, not by its name. Read pictures directly when you can see images. Otherwise make a contact sheet: `ffmpeg -i assets/in/x.jpg -vf scale=400:-1 sheet-x.jpg`, or `npx hyperframes snapshot` on a draft.
 4. Note each file's ground (dark or light). Keep one ground through the film, and pick the template's ground to match the pack.
 
+## Check what arrived first
+
+- **Size.** Look at the short side. 1440 px or more is fine. Under 1080 px, every macro will be soft, so crop less and push less (scale 1.0-1.08), and say so in the delivery note. Photos sent through a chat app as *photos* arrive compressed (often 1280 px or less). Ask for them as *files* or documents.
+- **Format.** Names lie: a `.jpg` can be WebP or HEIC (`file assets/in/*`). ffmpeg reads both. The resize recipes below re-encode everything to real JPEG.
+- **Ground.** Phone photos are usually bright: a white wall, a pale table. The template is dark, so use the bright-pack recipe below rather than a CSS tint (a tint over white only gives a grey wall).
+
 ## Making the slots from what you have
 
 ```bash
@@ -42,7 +48,12 @@ ffmpeg -i hero_4000px.jpg -vf "crop=1500:2000:1800:900,scale=1440:1920" -q:v 3 a
 ffmpeg -i hero.jpg -vf "curves=all='0/0 0.5/0.05 0.85/0.3 1/0.75',eq=saturation=0.6" -q:v 3 assets/img/silhouette.jpg
 # check it: mean luma should land at 8-30 (below 5 the frame reads black), then look at it
 ffmpeg -i assets/img/silhouette.jpg -vf signalstats,metadata=print:key=lavfi.signalstats.YAVG -f null - 2>&1 | grep YAVG
-# a still turned into a short clip is not a clip: use the still with a move instead
+# a still turned into a short clip is not a clip: use the still with a move instead (template header: "No clip")
+
+# bright or small phone photo -> dark, warm plate: denoise BEFORE the upscale (else compression blocks become banding),
+# pull the highlights down, add fine grain back. Tested on a 683x1024 photo against a white wall.
+ffmpeg -i in.jpg -vf "hqdn3d=3:2:4:4,scale=1440:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1440:1920,curves=all='0/0 0.6/0.35 1/0.85',noise=alls=6:allf=t" -q:v 3 assets/img/hero.jpg
+# then warm it with the template's tint/ground variables, or add colorbalance=rs=0.08:gs=0.02:bs=-0.08 to the chain
 ```
 
 - Grade with CSS `filter` on the `<img>` (`brightness`, `contrast`, `saturate`). It is verified in the render. Lift a dark macro until the texture reads (`brightness(1.5-1.8)`), and stop before the blacks turn grey. HyperFrames' own `npx hyperframes media-treatment --capability presets --json` has a "Product Polish" preset for photographic footage.
