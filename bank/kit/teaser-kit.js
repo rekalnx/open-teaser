@@ -452,6 +452,6 @@
   TK.endCut = function (card, o) { var c = $(card), cam = c && $(".cam", c);
     ft(cam, { scale: 1 }, { scale: o.scale || 1.05, duration: Math.max(0.1, o.t - o.from), ease: "power3.inOut" }, o.from);
     set(cam, { scale: 1 }, o.t);
-    [".ec-date", ".ec-cta", ".ec-line", ".ec-ring"].forEach(function (q) { set(c && c.querySelectorAll(q), { opacity: 0 }, o.t); }); };
+    [".ec-cta", ".ec-line", ".ec-ring"].forEach(function (q) { set(c && c.querySelectorAll(q), { opacity: 0 }, o.t); }); };
   g.TK = TK;
 })(typeof window !== "undefined" ? window : this);

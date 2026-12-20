@@ -204,7 +204,7 @@ def main():
         beats = [i * 0.5 for i in range(int(length * 2) + 1)]
 
     # the ending is two events: an info card (>= 1.6 s) then the brand alone for the logo hold
-    end_hold = max(float(st.get("end", {}).get("hold", 2.6)), (1.2 if length <= 15 else 2.4) + 1.6)
+    end_hold = max(float(st.get("end", {}).get("hold", 2.6)), 2.0 + 1.4)  # qa wants >= 2 s on the last card
     body_end = length - end_hold
     seq = [s for s in st["sequence"] if not s.get("needs") or all(n in assets or n in copy and copy[n] for n in s["needs"])]
     seq = [s for s in seq if s.get("slot", "solid").split(":")[0] not in ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a")
@@ -305,8 +305,8 @@ def main():
         """crop a video slot to the frame's aspect around its focus, at its zoom, into its own file; returns the src"""
         m = amod.get(key, {})
         z, (fx, fy) = float(m.get("zoom", 1)), m.get("focus", [50, 50])
-        if reframe[0]:
-            z = max(z * 1.25, min(z * 1.6, 2.4 / max(W / size[0], H / size[1])))
+        if reframe[0]:  # tighter only while the total enlargement stays under 2x (past that it reads soft)
+            z = max(z, min(z * 1.6, 2.0 / max(W / size[0], H / size[1])))
         if z <= 1 and "focus" not in m:
             return None
         sw, sh = size
@@ -325,9 +325,9 @@ def main():
         m = amod.get(key, {})
         z, (fx, fy) = float(m.get("zoom", 1)), m.get("focus", [50, 50])
         if reframe[0]:
-            # second use of a picture: a tighter crop (1.6x, or as far as the source stays sharp, never under 1.25x)
-            room = 2.4 / max(W / size[0], H / size[1]) if size else 1.6 * z
-            z = max(z * 1.25, min(z * 1.6, room))
+            # second use of a picture: up to 1.6x tighter, but never past 2x total enlargement (judges read that as soft)
+            room = 2.0 / max(W / size[0], H / size[1]) if size else z
+            z = max(z, min(z * 1.6, room))
         if z > 1:
             k = 1 - 1 / z
             return "object-view-box:inset(%.1f%% %.1f%% %.1f%% %.1f%%);" % (k * fy, k * (100 - fx), k * (100 - fy), k * fx)
@@ -576,7 +576,7 @@ def main():
         js.append("TK.trans.%s(\"#s%d\", \"#end\", %s);" % (end_tr, len(plan) - 1, json.dumps(to)))
     js.append("TK.end.%s(\"#end\", {\"t\": %.3f});" % (end_fn, end_t + 0.05))
     # logo hold by length (measured 1.0-3.6 s): the info card before it keeps moving, the brand alone after it holds still
-    logo_t, logo_cut = round(length - (1.2 if length <= 15 else 2.4), 3), None
+    logo_t, logo_cut = round(length - 2.0, 3), None
     if logo_t > end_t + 1.2 and (copy.get("date") or en.get("line", True)):
         logo_cut = logo_t
         js.append("TK.endCut(\"#end\", {\"from\": %.3f, \"t\": %.3f});" % (end_t, logo_t))

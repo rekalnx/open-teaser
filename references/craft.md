@@ -39,8 +39,8 @@ Rules marked *composer* are already done by `scripts/build.py`. The rest are you
     and the rest get longer. *composer* **I/P**
 11. **Long shots move.** Pictures push, pull, pan or drift for their whole duration; flat type cards float. *composer* **M**
 12. **Hard cut is the default join.** No light leaks, film burns or bokeh. Dissolves only where a style asks for one. *composer* **M/P**
-13. **Two-event ending.** An info card (name and date) arrives and keeps moving, then a hard cut to the name alone, which holds still:
-    1.2 s for films up to 15 s, 2.4 s for longer ones. The end card never dissolves in. *composer* **M**
+13. **Two-event ending.** An info card (name and date) arrives and keeps moving, then a hard cut to name and date alone (the line and CTA drop), which holds still:
+    2.0 s. The date stays readable to the last frame. The end card never dissolves in. *composer* **M**
 14. **Sound drops before the name.** Music stops 0.35 s before the end card; one hit lands with it. *composer* **M**
 15. **No letterbox bars in 9:16.** Bars inside a vertical frame read as a mistake. *composer* **S/I**
 16. **Exposure per picture, product colour untouched.** *composer* **P**
