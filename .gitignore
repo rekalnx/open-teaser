@@ -6,3 +6,4 @@ out/
 .env
 .env.*
 __pycache__/
+!templates/*/assets/**

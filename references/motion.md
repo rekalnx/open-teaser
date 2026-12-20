@@ -22,8 +22,22 @@ Evidence grades: **[M n]** measured frame by frame in the 10 brand teasers (n = 
 | Landed title | dead still until it leaves | [HF] | no creeping scale, no float |
 | Transition via the same element | an element of shot A shrinks or grows into shot B (tile -> icon, dot -> letter) | [M weak: 2 videos] + [HF "object becomes the world", "morph"] | best match for the "turn" in the concept |
 | Selection steps (UI) | focus ring jumps tile to tile, 0.3-0.9 s hold, 1-2 frame change, ring colour follows the item | [M Raycast] | |
-| Cut on beat | do not force it | [M: only 1 of 6 videos had cuts on the musical bar] | instead: put the big moments (reveal start, end-card cut) on sound events you place |
+| Cut on beat | with a rhythmic music bed: cut on the beats `npx hyperframes beats` reports (the template does); with an ambient bed: put the big moments on sound events you place | [HF film.md "one clip per strong beat" on rhythmic sections] vs [M: only 1 of 6 brand teasers cut on the bar] | trust beat times only when the track is rhythmic (`bpmConfidence`); a move that lands on a hit starts 40-190 ms early [HF] |
 | Motion blur | optional, only for whips and fast zooms; test render time | [M inconclusive] + [HF `data-motion-blur="on"`] | costs CPU on an old laptop; UI and text stay sharp |
+
+## Moving still pictures (the 2.5D set the product template uses)
+
+| Move | Values | Evidence |
+|---|---|---|
+| Settle on a macro | scale 1.14 -> 1.0 over the whole shot, `power1.out` | [HF film.md: calm sections, one slow push 1.0 -> 1.08] [C for the 1.14 start] |
+| Light sweep over a still | soft white band, -60% -> 60% across, 2.0-2.6 s `power2.inOut`, once per shot | [C] |
+| Spin a machined detail | rotation -6 -> 4 deg at scale 1.45 -> 1.32, `power2.out`, the length of the shot | [C] |
+| Focus pull on the cut | `filter: blur(14px)` -> `blur(0px)` in 0.55 s `power2.out`, from the cut | [C] |
+| Turn a round top view | rotation -12 -> 6 deg, scale 1.12 -> 1.0, `power2.out`; mask with `clip-path: circle()` | [C] |
+| Silhouette push | scale 1.0 -> 1.06, linear, the length of the shot | [C] |
+| The light comes up | hero still fades in over the silhouette, linear 0.9 s, during the hero pull-back (scale 1.18 -> 1.0, `power3.inOut` 2.2 s) | [M hero move] + [C crossfade] |
+| Glow follows footage | accent glow opacity 0 -> 1, `power2.in`, timed to the light in the clip | [C] |
+| Material inside a word | word scale 1.1 -> 1.0 and `background-position` drift, `power1.out`, the length of the shot | [C]; never tween `letter-spacing` (lint error: it snaps to whole pixels) |
 
 ## GSAP snippets (HyperFrames-safe)
 

@@ -10,10 +10,10 @@ Ask once, in one message. Short questions, numbered, so the person can answer "1
 4. **Date or call to action** - launch date, "pre-order now", a URL, a handle.
 5. **Logo** - an SVG or transparent PNG file. "None" means the name is set in type.
 6. **Colours** - brand hex codes, or "take them from the logo/site" (then extract them: the `design-dna` skill if installed, or read the SVG fills).
-7. **Assets** - product photos, renders, screenshots, footage. Say what you will do with them (macro crop, silhouette, UI fragment).
+7. **Pictures** - the most important answer. Ask for: one photo of the whole product, two close-ups of the material, one from another angle (from above for round things), one dark one with only the edges lit, a 3-6 s clip of something moving, and the logo. Anything is better than nothing (`assets.md`).
 8. **Format** - 9:16 (Reels, TikTok, Shorts) or 16:9 (YouTube, web), and length. Default 9:16, 15 s.
 9. **Copy language** - English, Bahasa Indonesia, other.
-10. **Music** - a licensed track file, or synthetic placeholder sound.
+10. **Music** - a track they have the rights to, or "find one" (CC0 / CC BY from Openverse, credited), or the template's own track.
 
 ## Modes
 
@@ -29,12 +29,12 @@ RELEASE with no product assets is not possible honestly: say so and offer PRE-RE
 
 ## Defaults when nobody answers
 
-- Mode PRE-RELEASE, 9:16, 15 s, the template's beat structure.
+- With pictures: `templates/product-20s` (9:16, 20 s). Without: the fallback ladder in `assets.md`; the last rung is `templates/vertical-15s` (PRE-RELEASE, 15 s, type and shapes only).
 - Name set in type (Inter 700, letter-spaced caps), colours: ground `#07080A`, ink `#EDEDE8`, one accent picked from the product's world (and named in the note).
 - Date: "Coming soon" instead of inventing a date. A partial date ("06.06") is shown exactly as given: never add a year. Ambiguous (DD.MM vs MM.DD) or past dates: keep as given, flag in the delivery note.
 - Call to action: none unless given. Delete the template's `#end-cta` element rather than inventing one.
-- Sound: `scripts/sfx.py` placeholders.
-- Copy language: the language the person wrote to you in.
+- Sound: a CC0 / CC BY track (`scripts/music.py`) or the template's track, plus HyperFrames' bundled sound effects; `scripts/sfx.py` only when neither is reachable.
+- Copy language: the language the person wrote to you in. Write it as a native ad line, not a translation: short, concrete, 2-4 words for the hook, one word for the material (it may be longer than in English: the template shrinks it to fit).
 
 List every default you used in the delivery note, so the person knows what to replace.
 

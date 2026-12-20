@@ -10,7 +10,8 @@ misses motion-matched cuts, so pass --cuts whenever you know them.
 Measures what the teaser rules in references/qa.md can check from the file:
 length, frame size, first frame not black (vertical), cut count and shot
 lengths, where the last cut (end card) lands, how long the end card holds
-still, loudness and peak, and the level drop just before the end card.
+still, loudness and peak, the level drop just before the end card, and how
+much of each frame carries a lit picture (imagery).
 Writes a contact sheet (2 frames/s) for a visual pass. Exit code 1 on FAIL.
 """
 import json
@@ -47,6 +48,22 @@ def frame0_contrast(path):
                           "scale=270:-2,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
     px = sorted(raw)
     return px[int(len(px) * 0.999)] - px[len(px) // 2] if px else 0
+
+
+def imagery(path, dur, n=24):
+    """Median share of each frame (before the end card) that is lit: brighter than the frame's
+    median by 24 levels or brighter than 60. Measured: ten brand teasers 3.8-100%, flat icon-on-black
+    teasers 1.3-1.6%, the product template 20.6%."""
+    shares = []
+    for k in range(n):
+        t = dur * (0.03 + 0.80 * k / (n - 1))
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", path, "-frames:v", "1", "-vf",
+                              "scale=160:-2,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+        if not raw:
+            continue
+        med = sorted(raw)[len(raw) // 2]
+        shares.append(sum(1 for v in raw if v > med + 24 or v > 60) / len(raw))
+    return sorted(shares)[len(shares) // 2] * 100 if shares else None
 
 
 def cuts(path, w=72, h=128):
@@ -157,6 +174,13 @@ def main():
     add("INFO", "cuts", f"{len(cs)} cuts from {src}; shots min {min(shots):.2f} / median {sorted(shots)[len(shots) // 2]:.2f} / max {max(shots):.2f} s")
     if vertical and max(shots) > 5:
         add("WARN", "pacing", f"a {max(shots):.1f} s shot: vertical wants a new beat every 2-4 s")
+
+    lit = imagery(path, d)
+    res["imagery_pct"] = lit
+    if lit is not None:
+        add("PASS" if lit >= 3 else "WARN", "imagery",
+            f"{lit:.1f}% of a typical frame is lit picture (brand teasers 3.8-100%; small icons on black ~1.5%: "
+            f"use the product's own pictures, references/assets.md)")
 
     still = freeze_tail(path, d)
     res["still_tail"] = still

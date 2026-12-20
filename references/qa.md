@@ -16,6 +16,7 @@ Run `scripts/qa.py <video> --cuts <beat-sheet cuts>` on the draft and on the fin
 | peak | <= -1 dBFS |
 | drop | >= 6 dB quieter (or silent) in the 0.35 s before the end card |
 | cut check | every `--cuts` time shows a picture change (catches typos) |
+| imagery | WARN below 3% of a typical frame lit: small graphics on black. Brand teasers measured 3.8-100%, icon-on-black builds 1.3-1.6%, `product-20s` 20.6%. Low is fine only for a deliberately dark film (one brand teaser sat at 3.8%) |
 
 ## Looked at on the contact sheet
 
@@ -24,7 +25,11 @@ Run `scripts/qa.py <video> --cuts <beat-sheet cuts>` on the draft and on the fin
 - [ ] PRE-RELEASE: the whole product is never visible before the end card.
 - [ ] RELEASE: everything that claims to be the product is the real product.
 - [ ] Max 5 words per screen (9:16) / 8 (16:9). No sentence on screen longer than the hook.
-- [ ] One accent colour; it marks meaning.
+- [ ] One accent colour; it marks meaning. The accent matches the product's own light or finish (a glow that does not match the clip's light reads as fake).
+- [ ] At least three shot scales (macro, medium, wide); macros fill the frame; no shot is a small object floating on black.
+- [ ] The trait shows in the grade (warm reads warm, not blue-grey), and the hero still matches the real product colour.
+- [ ] The silhouette shows an outline (not a black frame); the reveal line does not touch the product.
+- [ ] Every plate covers the frame through its whole move (no edge or corner shows on a spin or pull-back).
 - [ ] All text inside the safe zone; nothing under the app UI band.
 - [ ] No text crossed by lines or covered by art.
 - [ ] Every shot enters moving and settles; no element pops in late or jumps at a cut.
@@ -35,6 +40,6 @@ Run `scripts/qa.py <video> --cuts <beat-sheet cuts>` on the draft and on the fin
 
 ## Before sending
 
-- Final render at default quality (not draft).
+- Final render at default quality (not draft). For Telegram (bots send at most 50 MB): `--crf 20` gave 28-41 MB for 20 s of 1080x1920 picture-heavy film, `--crf 23` ~13 MB; the default came out at 62 MB.
 - `npx hyperframes preview --stop` if a preview ran.
 - The reply: file, length, aspect, the concept in one line, the placeholders still in it. Last line `[[as_document]]` (Telegram keeps full quality).

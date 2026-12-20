@@ -1,0 +1,203 @@
+<!doctype html>
+<!--
+  Product teaser template: 20 s, 1080x1920, built from an asset pack. Example product: "HALDE", a fictional speaker.
+  Every cut sits on a beat of assets/audio/music.m4a (104 bpm; beat list in the skill's references/structure.md, sheet E).
+
+  Shot      time          slot                         move
+  S1        0.00-3.31     img/detail-a.jpg  (texture)   settle 1.14->1.0, light sweep, hook words from frame 0
+  S2        3.31-5.01     img/detail-b.jpg  (machined)  spin -6->4 deg, focus pulls in on the cut
+  S3        5.01-6.71     word filled with detail-b     scale 1.1->1.0, the material drifts inside the letters
+  S4        6.71-9.39     clip/clip-a.mp4   (moving)    accent glow follows the light in the clip
+  S5        9.39-11.73    img/top.jpg       (round)     slow turn, glow breathes once
+  S6        11.73-13.86   img/silhouette.jpg            rim light only, slow push
+  S7        13.86-17.32   img/hero.jpg over silhouette  the light comes up, hero pull-back power3.inOut 2.2 s, tag line
+  End card  17.32-20.00   wordmark, brand ring, date    hard cut, held still, bass hit; music ended at 17.0
+
+  Swap slots for the person's own assets with the same roles (references/assets.md). A slot with no matching asset:
+  drop the shot and re-time the cuts to the beat list; never fill it with a drawn stand-in for the product.
+  Copy, colours and date are variables; long words shrink to fit the safe zone by themselves. An empty date removes it.
+
+  Mode: the lit hero appears at 69% (13.86 s), so this is a RELEASE-shaped film, or a pre-release whose product photos
+  are already public. Full PRE-RELEASE (product never seen whole): delete #hero and let #sil2 carry the pull-back.
+
+  TUNE PER PACK (values set for the example pictures; look at a snapshot of each shot after swapping):
+  - #detailA filter brightness(1.7): lift a dark texture until it reads, lower it (1.0-1.2) for a mid-grey one.
+  - #clipglow top 1230px: put the glow where the light is in YOUR clip.
+  - #topwrap img circle(46.5%): shrink until no background shows around a round product.
+  - silhouette.jpg: mean luma 8-30, outline visible (recipes in references/assets.md).
+  - grade: with a warm or cool trait, set "tint" and "ground" (references/design.md, "Grade from the trait").
+-->
+<html lang="en" data-resolution="portrait" data-composition-variables='[
+  {"id":"brand","type":"string","label":"Wordmark","default":"HALDE"},
+  {"id":"hook","type":"string","label":"Hook line (2-4 words, shown from frame 0)","default":"Listen closely."},
+  {"id":"word","type":"string","label":"One word, filled with the material (max 6 letters)","default":"QUIET"},
+  {"id":"tag","type":"string","label":"Reveal line (max 5 words)","default":"Light you can hear."},
+  {"id":"date","type":"string","label":"Date exactly as given","default":"03.27"},
+  {"id":"accent","type":"color","label":"Accent (the signature colour of the product)","default":"#FF7A2F"},
+  {"id":"ground","type":"color","label":"Ground of the type shot and end card","default":"#050506"},
+  {"id":"tint","type":"string","label":"Grade tint over the pictures (hex, empty = none)","default":""}
+]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: #050506; }
+    #root { position: relative; width: 100%; height: 100%; font-family: Inter, sans-serif; color: #EDEDE8; overflow: hidden; }
+    .shot { position: absolute; inset: 0; overflow: hidden; background: #050506; }
+    /* plates are 3:4 stills shown "cover" on 9:16: 1440x1920, centred */
+    .plate { position: absolute; left: 50%; top: 50%; width: 1440px; height: 1920px; margin: -960px 0 0 -720px; object-fit: cover; filter: contrast(1.06) saturate(1.04); }
+    .sweep { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 38%, rgba(255,236,214,0.20) 50%, transparent 62%); mix-blend-mode: screen; }
+    /* text boxes sit inside the 9:16 safe zone: x 192-888 (centred on 540) between y 288 and 840 */
+    .line { position: absolute; left: 192px; width: 696px; text-align: center; font-size: 64px; font-weight: 600; letter-spacing: -0.015em; white-space: nowrap;
+      text-shadow: 0 2px 24px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.5); }
+    .line span { opacity: 0; }
+    #wordbg { filter: blur(26px) brightness(0.32) saturate(0.9); }
+    #word { position: absolute; left: 220px; width: 640px; top: 470px; text-align: center; white-space: nowrap; font-size: 250px; font-weight: 900; letter-spacing: -0.05em; line-height: 1;
+      background: url(assets/img/detail-b.jpg) 50% 50% / 700px auto; -webkit-background-clip: text; background-clip: text; color: transparent; filter: brightness(1.5); }
+    #clipglow { position: absolute; left: -200px; width: 1480px; top: 1230px; height: 420px; border-radius: 50%; mix-blend-mode: screen; filter: blur(30px); opacity: 0; }
+    #topwrap { position: absolute; left: 50%; top: 50%; width: 1300px; height: 1300px; margin: -650px 0 0 -650px; }
+    #topwrap img { width: 100%; height: 100%; clip-path: circle(46.5% at 50% 50%); }
+    #topglow { position: absolute; left: 50%; top: 50%; width: 1060px; height: 1060px; margin: -530px 0 0 -530px; border-radius: 50%; mix-blend-mode: screen; }
+    #endring { position: absolute; left: 360px; top: 470px; width: 360px; height: 76px; border: 3px solid; border-radius: 50%; }
+    #wordmark { position: absolute; left: 192px; width: 696px; top: 590px; text-align: center; white-space: nowrap; font-size: 118px; font-weight: 700; letter-spacing: 0.34em; padding-left: 0.34em; }
+    #date { position: absolute; left: 192px; width: 696px; top: 760px; text-align: center; font-family: "Space Mono", monospace; font-size: 38px; letter-spacing: 0.3em; padding-left: 0.3em; }
+    #grade { position: absolute; inset: 0; mix-blend-mode: soft-light; opacity: 0.45; pointer-events: none; display: none; }
+    #grain { position: absolute; inset: -64px; background: url(assets/img/grain.png); mix-blend-mode: overlay; opacity: 0.14; pointer-events: none; }
+    #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse 85% 70% at 50% 48%, transparent 55%, rgba(0,0,0,0.55) 100%); pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="20" data-width="1080" data-height="1920">
+
+    <div id="s1" class="shot clip" data-start="0" data-duration="3.31" data-track-index="1">
+      <img id="detailA" class="plate" src="assets/img/detail-a.jpg" style="filter:brightness(1.7) contrast(1.12)" />
+      <div id="sweep1" class="sweep"></div>
+      <div id="hook" class="line" style="top:700px"></div>
+    </div>
+
+    <div id="s2" class="shot clip" data-start="3.31" data-duration="1.7" data-track-index="1">
+      <img id="detailB" class="plate" src="assets/img/detail-b.jpg" />
+    </div>
+
+    <div id="s3" class="shot clip" data-start="5.01" data-duration="1.7" data-track-index="1">
+      <img id="wordbg" class="plate" src="assets/img/detail-a.jpg" />
+      <div id="word"></div>
+    </div>
+
+    <video id="clipA" class="clip" src="assets/clip/clip-a.mp4" data-start="6.71" data-duration="2.68" data-track-index="5" muted playsinline
+      style="position:absolute;left:0;top:0;width:1080px;height:1920px;object-fit:cover"></video>
+    <div id="s4" class="clip" data-start="6.71" data-duration="2.68" data-track-index="6" style="position:absolute;inset:0">
+      <div id="clipglow"></div>
+    </div>
+
+    <div id="s5" class="shot clip" data-start="9.39" data-duration="2.34" data-track-index="1">
+      <div id="topwrap"><img src="assets/img/top.jpg" /></div>
+      <div id="topglow"></div>
+    </div>
+
+    <div id="s6" class="shot clip" data-start="11.73" data-duration="2.13" data-track-index="1">
+      <img id="sil" class="plate" src="assets/img/silhouette.jpg" />
+    </div>
+
+    <div id="s7" class="shot clip" data-start="13.86" data-duration="3.46" data-track-index="1">
+      <img id="sil2" class="plate" src="assets/img/silhouette.jpg" />
+      <img id="hero" class="plate" src="assets/img/hero.jpg" />
+      <div id="sweep7" class="sweep"></div>
+      <div id="tag" class="line" style="top:296px"></div>
+    </div>
+
+    <div id="endcard" class="shot clip" data-start="17.32" data-duration="2.68" data-track-index="1">
+      <div id="endring"></div>
+      <div id="wordmark"></div>
+      <div id="date"></div>
+    </div>
+
+    <div id="grade"></div>
+    <div id="grain"></div>
+    <div id="vignette"></div>
+
+    <!-- music: trimmed to end 0.32 s before the end card (the drop); every slot equals its file's length -->
+    <audio id="music" class="clip" src="assets/audio/music.m4a" data-start="0" data-duration="17.0" data-volume="0.9" data-track-index="2"></audio>
+    <audio id="wh1" class="clip" src="assets/audio/whoosh-short.mp3" data-start="3.16" data-duration="0.57" data-volume="0.4" data-track-index="3"></audio>
+    <audio id="wh2" class="clip" src="assets/audio/whoosh-short.mp3" data-start="4.86" data-duration="0.57" data-volume="0.4" data-track-index="4"></audio>
+    <audio id="hit1" class="clip" src="assets/audio/impact-bass-1.mp3" data-start="8.71" data-duration="2.12" data-volume="0.45" data-track-index="3"></audio>
+    <audio id="swell" class="clip" src="assets/audio/whoosh-cinematic.mp3" data-start="10.96" data-duration="5.54" data-volume="0.5" data-track-index="4"></audio>
+    <audio id="hit2" class="clip" src="assets/audio/impact-bass-1.mp3" data-start="17.32" data-duration="2.12" data-volume="0.9" data-track-index="3"></audio>
+  </div>
+
+  <script>
+    const v = (window.__hyperframes && window.__hyperframes.getVariables) ? window.__hyperframes.getVariables() : {};
+    const BRAND = v.brand || "HALDE", HOOK = v.hook || "Listen closely.", WORD = v.word || "QUIET";
+    const TAG = v.tag || "Light you can hear.", DATE = v.date ?? "03.27", ACC = v.accent || "#FF7A2F";
+    const GROUND = v.ground || "#050506", TINT = v.tint || "";
+    // shrink a one-line text until it fits its safe-zone box (runs again once the bundled fonts are in)
+    const fit = (el, min) => { el.style.fontSize = ""; let px = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth && px > min) { px -= 4; el.style.fontSize = px + "px"; } };
+    const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+    const words = (el, text) => { el.innerHTML = text.split(" ").map((w) => `<span>${w}</span>`).join(" "); return el.querySelectorAll("span"); };
+
+    document.getElementById("word").textContent = WORD;
+    ["s3", "endcard"].forEach((id) => { document.getElementById(id).style.background = GROUND; });
+    if (TINT) { const g = document.getElementById("grade"); g.style.background = TINT; g.style.display = "block"; }
+    document.getElementById("wordmark").textContent = BRAND;
+    const dateEl = document.getElementById("date");
+    if (DATE) { dateEl.textContent = DATE; dateEl.style.color = ACC; } else dateEl.remove();
+    const ring = document.getElementById("endring");
+    ring.style.borderColor = ACC;
+    ring.style.boxShadow = `0 0 28px 4px ${rgba(ACC, 0.55)}, inset 0 0 18px 2px ${rgba(ACC, 0.45)}`;
+    document.getElementById("clipglow").style.background =
+      `radial-gradient(ellipse at center, ${rgba(ACC, 0.85)} 0%, ${rgba(ACC, 0.35)} 35%, transparent 70%)`;
+    document.getElementById("topglow").style.boxShadow =
+      `0 0 120px 30px ${rgba(ACC, 0.45)}, inset 0 0 90px 10px ${rgba(ACC, 0.35)}`;
+
+    const fitAll = () => { fit(document.getElementById("word"), 90); fit(document.getElementById("wordmark"), 60);
+      fit(document.getElementById("hook"), 40); fit(document.getElementById("tag"), 40); };
+
+    const tl = gsap.timeline({ paused: true });
+
+    // S1 texture macro: settles, light passes across it; hook words pop from frame 0 (0.27 s apart)
+    tl.fromTo("#detailA", { scale: 1.14, opacity: 0.6 }, { scale: 1.0, opacity: 1, duration: 3.31, ease: "power1.out" }, 0);
+    tl.fromTo("#sweep1", { xPercent: -60 }, { xPercent: 60, duration: 2.6, ease: "power2.inOut" }, 0.4);
+    words(document.getElementById("hook"), HOOK).forEach((s, i) => tl.set(s, { opacity: 1 }, i * 0.27));
+
+    // S2 machined detail: spins, focus pulls in on the cut
+    tl.fromTo("#detailB", { rotation: -6, scale: 1.45, filter: "blur(14px) contrast(1.06)" },
+      { rotation: 4, scale: 1.32, duration: 1.7, ease: "power2.out" }, 3.31);
+    tl.to("#detailB", { filter: "blur(0px) contrast(1.06)", duration: 0.55, ease: "power2.out" }, 3.31);
+
+    // S3 one word, the material drifts inside the letters (transform + background only: no letter-spacing tweens)
+    tl.fromTo("#word", { scale: 1.1, backgroundPosition: "42% 46%" },
+      { scale: 1.0, backgroundPosition: "58% 54%", duration: 1.7, ease: "power1.out" }, 5.01);
+
+    // S4 the clip's light comes on (0.6-2.0 s into the clip): the glow follows it
+    tl.fromTo("#clipglow", { opacity: 0 }, { opacity: 1, duration: 1.4, ease: "power2.in" }, 7.31);
+
+    // S5 top view: slow turn and settle, glow breathes once (ends inside the shot)
+    tl.fromTo("#topwrap", { rotation: -12, scale: 1.12 }, { rotation: 6, scale: 1.0, duration: 2.34, ease: "power2.out" }, 9.39);
+    tl.fromTo("#topglow", { opacity: 0.55 }, { opacity: 1, duration: 1.15, ease: "sine.inOut", yoyo: true, repeat: 1 }, 9.39);
+
+    // S6 silhouette: rim light only, slow push
+    tl.fromTo("#sil", { scale: 1.0, opacity: 0.85 }, { scale: 1.06, opacity: 1, duration: 2.13, ease: "none" }, 11.73);
+
+    // S7 the light comes up on the whole product while the camera pulls back (the hero move)
+    tl.fromTo("#sil2", { scale: 1.18 }, { scale: 1.0, duration: 2.2, ease: "power3.inOut" }, 13.86);
+    tl.fromTo("#hero", { scale: 1.18, opacity: 0 }, { scale: 1.0, duration: 2.2, ease: "power3.inOut" }, 13.86);
+    tl.to("#hero", { opacity: 1, duration: 0.9, ease: "none" }, 13.86);
+    tl.fromTo("#sweep7", { xPercent: -60 }, { xPercent: 60, duration: 2.0, ease: "power2.inOut" }, 14.4);
+    words(document.getElementById("tag"), TAG).forEach((s, i) => tl.set(s, { opacity: 1 }, 15.02 + i * 0.27));
+
+    // film grain: a new offset 12 times a second, seek-safe
+    for (let i = 0, t = 0; t < 20; i++, t = i / 12) {
+      tl.set("#grain", { x: ((i * 137) % 64) - 32, y: ((i * 89) % 64) - 32 }, t);
+    }
+
+    fitAll();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
+
+    window.__timelines = window.__timelines || {};
+    window.__timelines["main"] = tl;
+  </script>
+</body>
+</html>

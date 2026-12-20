@@ -59,6 +59,23 @@ As B, with a tension beat: Build 5-18 (5 fragments), **Pause** 18-20 (sound thin
 | Hero | 80-88% | the real product whole for the first time, one hero move (measured: whole product at 84-85%) |
 | Name + CTA | 88-100% | name/logo by hard cut, then price or date or "available now" + where; hold >= 2 s |
 
+## E. 9:16, 20 s, product teaser from pictures (`templates/product-20s`)
+
+Cut to its music's beats (104 bpm: 0.01, 0.55, 1.05, 1.56, 2.13, 2.71, 3.31, 3.88, 4.45, 5.01, 5.58, 6.17, 6.71, 7.21, 7.72, 8.29, 8.86, 9.39, 9.97, 10.56, 11.15, 11.73, 12.31, 12.80, 13.29, 13.86, 14.43, 15.02, 15.59, 16.16, 16.75, 17.32, 17.89, 18.48, 18.95, 19.43). With another track, keep the shape and move every cut to the nearest beat of the new track.
+
+| Beat | Time | Scale | On screen | Words | Sound |
+|---|---|---|---|---|---|
+| Hook | 0-3.31 | macro | texture fills the frame, light sweep | hook line from frame 0, 0.27 s apart | music in |
+| Build 1 | 3.31-5.01 | macro | machined detail spins, focus pulls in | none | whoosh-short 0.15 s before the cut |
+| Build 2 | 5.01-6.71 | type | one word filled with the material | one word | whoosh-short |
+| Build 3 | 6.71-9.39 | macro, moving | clip: the product's light comes on, glow follows | none | impact-bass-1 when the light peaks |
+| Build 4 | 9.39-11.73 | medium | top view turns and settles | none | whoosh-cinematic starts 10.96, peaks on the reveal |
+| Conceal | 11.73-13.86 | wide, dark | silhouette, rim light only | none | |
+| Reveal | 13.86-17.32 | wide | the light comes up, hero pull-back 2.2 s | tag line from 15.02 | music ends 17.0 (the drop) |
+| End card | 17.32-20 | | wordmark, accent ring, date | name + date | impact-bass-1 on the cut |
+
+Cuts for `qa.py`: `3.31,5.01,6.71,9.39,11.73,13.86,17.32`. The end card lands at 87% and holds 2.68 s.
+
 ## Timing rules
 
 - A line the viewer must read holds about 0.5 s + 0.3 s per word (HyperFrames); the last line >= 2 s.

@@ -18,6 +18,36 @@ A teaser is half sound. What was measured in the brand teasers (from level and s
 | End card cut | one hit left to ring out [C], or stay quiet: measured logos mostly arrived in quiet |
 | Optional | a tick on each popped word (quiet, 0.3-0.4 volume) |
 
+## Where the sound comes from (in this order)
+
+1. **The person's track**, one they have the rights to.
+2. **A CC0 or CC BY track from Openverse** (no account):
+   ```bash
+   python3 ${HERMES_SKILL_DIR}/scripts/music.py search "dark minimal pulse"
+   python3 ${HERMES_SKILL_DIR}/scripts/music.py get <id> --out assets/audio/music.m4a --length <end-card cut minus 0.32>
+   ```
+   It cuts the track, adds the fades and appends the credit to `assets/audio/CREDITS.md`. A CC BY track must be credited in the post caption. Prefer rhythmic tracks around 90-120 bpm for a cut-on-beat film.
+3. **The product template's own track** ("78 PULSE", CC BY 4.0, credit in its `CREDITS.md`). It is cut to 17.0 s, with the beat list in `structure.md` sheet E.
+4. **Synthesized placeholders** (`scripts/sfx.py`, below), only when nothing else is reachable. Say so in the delivery note.
+
+Sound effects come from the library bundled with HyperFrames (Pixabay Content License, no attribution needed). It works offline:
+
+```bash
+npx hyperframes media-use resolve --type sfx --intent "impact-bass-1" --local-only --project .
+```
+
+It copies the file into `assets/sfx/`. Useful names: `impact-bass-1`, `impact-bass-2`, `riser`, `whoosh-cinematic`, `whoosh-short`. A sound's loudest moment is not its start. Place the file so its **peak** lands on the cut:
+
+| File | Length | Peak after start | Use |
+|---|---|---|---|
+| impact-bass-1 | 2.12 s | 0.10 s | on a reveal or the end card: start 0.1 s early |
+| impact-bass-2 | 2.59 s | 1.85 s | a slow swell into a hit |
+| riser | 10.03 s | 3.0 s | trim, or start 3 s before the moment |
+| whoosh-cinematic | 5.54 s | 2.9 s | start 2.9 s before the reveal |
+| whoosh-short | 0.57 s | 0.15 s | start 0.15 s before a cut |
+
+Then cut to the music: `npx hyperframes beats <project> --json` lists beat times when the audio clip is marked `data-timeline-role="music"`. Put every cut on a beat (the template's cuts are its track's beats 7, 10, 13, 18, 22, 26 and 32).
+
 ## Placeholder sound
 
 ```bash
@@ -35,7 +65,7 @@ Each one is an `<audio>` clip with an `id`:
 
 ## With the person's music
 
-- Use only a track they supplied and are licensed to use.
+- Use only a track they supplied and are licensed to use, or one from `music.py`.
 - Mark it `data-timeline-role="music"`; `npx hyperframes beats <project> --json` gives beat times. Place the end-card cut and the reveal start on strong beats or a phrase change; leave the rest of the cuts where the picture wants them.
 - Make the drop: end the music (`data-fade-out` 0.3 s) 0.3-0.5 s before the end card, or duck it with a `data-automation` volume lane, and let the hit land on the cut.
 
@@ -45,4 +75,4 @@ Each one is an `<audio>` clip with an `id`:
 - Sample peak at or below -1 dBFS.
 - At least 6 dB lower in the 0.35 s before the end card than in the 2 s before that.
 
-The template's volumes (bed 1.0, whoosh 0.5, hits 0.45/0.9, riser 0.55) measured -13.5 LUFS, peak -2.1 dBFS with the placeholder files. Loudness numbers can shift slightly between ffmpeg versions.
+`vertical-15s` volumes (bed 1.0, whoosh 0.5, hits 0.45/0.9, riser 0.55) measured -13.5 LUFS and a -2.1 dBFS peak with the placeholder files. `product-20s` (music 0.9, whooshes 0.4/0.5, hits 0.45/0.9) measured -13.3 LUFS, a -1.4 dBFS peak and a 45.9 dB drop. Loudness numbers can shift slightly between ffmpeg versions.
