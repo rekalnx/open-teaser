@@ -1,0 +1,8 @@
+node_modules/
+out/
+.hyperframes/
+*.mp4
+*.wav
+.env
+.env.*
+__pycache__/
