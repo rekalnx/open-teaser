@@ -29,7 +29,7 @@
   // entrance: the from-state is applied when the timeline is built, so the element is hidden until it enters
   function fi(el, from, to, t) { if (!el || (el.length === 0)) return; tl.fromTo(el, from, O({ immediateRender: true }, to), t); }
   function set(el, v, t) { if (!el || (el.length === 0)) return; tl.set(el, v, t); }
-  function parts(shot) { var s = $(shot); return { shot: s, cam: s && $(".cam", s), rig: s && $(".rig", s), plate: s && $(".plate", s) }; }
+  function parts(shot) { var s = $(shot); return { shot: s, cam: s && $(".cam", s), rig: s && $(".rig", s), plate: s && $(".plate, .solid", s) }; }
   // A video shot is an untimed <div class="shot vshot"> (so the nested video may carry data-start) holding
   // <video class="plate clip" data-start ...>; its text goes in a timed <div class="clip"> inside .cam.
   function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
@@ -107,8 +107,13 @@
     e.style.fontSize = px + "px";
   };
   // fit several lines, then give them all the smallest size so a stacked phrase reads as one block
-  TK.fitGroup = function (sel, minPx) { var els = $$(sel); els.forEach(function (e) { TK.fit(e, minPx); });
-    var m = Math.min.apply(null, els.map(function (e) { return parseFloat(e.style.fontSize) || 999; })); els.forEach(function (e) { e.style.fontSize = m + "px"; }); };
+  TK.fitGroup = function (sel, minPx) { var els = $$(sel); if (!els.length) return;
+    els.forEach(function (e) { if (e._tkTop == null) { e._tkTop = parseFloat(e.style.top); e._tkL = e.style.left; e._tkW = e.style.width; }
+      e.style.top = e._tkTop + "px"; e.style.left = e._tkL; e.style.width = e._tkW; TK.fit(e, minPx); });
+    var narrow = els.some(function (e) { return e.style.left === "300px" && e._tkL !== "300px"; });
+    if (narrow) els.forEach(function (e) { e.style.left = "300px"; e.style.width = "480px"; e.setAttribute("data-tk-wide", ""); TK.fit(e, minPx); e.removeAttribute("data-tk-wide"); });
+    var m = Math.min.apply(null, els.map(function (e) { return parseFloat(e.style.fontSize) || 999; })), lead = Math.max(0.9, parseFloat(els[0].getAttribute("data-tk-lead")) || 0.92); // tighter than 0.9 em, stacked lines touch
+    els.forEach(function (e, i) { e.style.fontSize = m + "px"; if (lead) e.style.top = (els[0]._tkTop + i * m * lead) + "px"; }); };
 
   // run fn's tweens `off` seconds ahead: they are built on a paused sub-timeline and scrubbed from `off`, so at
   // time 0 they are already `off` seconds in (the first frame is the thumbnail: the hook must already be forming)
@@ -219,14 +224,14 @@
   });
 
   T("dip", { d: 0.6, top: "b", sfx: "none", sfxAt: 0.5, energy: 0 }, function (A, B, o, t, d) {
-    var k = $("#tk-black"); if (o.color) set(k, { background: o.color }, t);
+    var k = $("#tk-black"); set(k, { background: o.color || "#000000" }, t);
     ft(k, { opacity: 0 }, { opacity: 1, duration: d / 2, ease: "none" }, t);
     ft(k, { opacity: 1 }, { opacity: 0, duration: d / 2, ease: "none" }, t + d / 2);
     set(B.cam, { opacity: 0 }, t); set(B.cam, { opacity: 1 }, t + d / 2);
   });
 
   T("flash", { d: 0.36, top: "b", sfx: "hit", sfxAt: 0.3, energy: 3 }, function (A, B, o, t, d) {
-    var f = $("#tk-flash"); if (o.color) set(f, { background: o.color }, t);
+    var f = $("#tk-flash"); set(f, { background: o.color || "#FFFFFF" }, t);
     ft(f, { opacity: 0 }, { opacity: o.peak || 0.95, duration: d * 0.3, ease: "power2.in" }, t);
     ft(f, { opacity: o.peak || 0.95 }, { opacity: 0, duration: d * 0.7, ease: "power2.out" }, t + d * 0.3);
     ft(A.cam, { scale: 1 }, { scale: 1.04, duration: d * 0.3, ease: "power2.in" }, t);
@@ -288,7 +293,7 @@
     w.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1;z-index:50;" +
       "letter-spacing:-0.03em;color:transparent;background:url('" + src + "') 50% 50% / cover no-repeat;-webkit-background-clip:text;background-clip:text;" +
       "filter:brightness(" + (o.lift || 1.7) + ");opacity:0";
-    w.textContent = word; A.shot.appendChild(w);
+    w.textContent = word; w.setAttribute("data-layout-allow-safe-zone", ""); A.shot.appendChild(w);
     set(B.cam, { opacity: 0 }, t);
     ft(A.cam, { filter: "brightness(1)" }, { filter: "brightness(0.25)", duration: d * 0.25, ease: "power2.out" }, t);
     ft(w, { opacity: 0, fontSize: px * 0.9 }, { opacity: 1, fontSize: px, duration: d * 0.25, ease: "power2.out" }, t);
@@ -319,7 +324,8 @@
   M("still", function () {});
 
   // ======================= RIG (on .rig): punches, shakes =======================
-  TK.rig.punch = function (s, o) { var P = parts(s); ft(P.rig, { scale: 1 + (o.amt || 0.06) }, { scale: 1, duration: o.d || 0.4, ease: "power2.out" }, o.t); };
+  TK.rig.punch = function (s, o) { var P = parts(s); ft(flat(P) ? P.shot : P.rig, { scale: 1 + (o.amt || 0.06) }, { scale: 1, duration: o.d || 0.4, ease: "power2.out" }, o.t); };
+  function flat(P) { return P.plate && P.plate.classList.contains("solid"); }
   TK.rig.shake = function (s, o) {
     var P = parts(s), r = rng(C.seed + Math.round(o.t * 97)), n = Math.max(3, Math.round((o.d || 0.3) * 30)), amp = o.amp || 14;
     for (var i = 0; i < n; i++) { var k = 1 - i / n; set(P.rig, { x: (r() - 0.5) * 2 * amp * k, y: (r() - 0.5) * 2 * amp * k, rotation: (r() - 0.5) * 1.2 * k }, o.t + i / 30); }
@@ -374,8 +380,8 @@
     fi(ghost, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: o.len || 0.8, ease: "power3.inOut" }, t + 0.3);
   });
   Y("count", function (e, o, t) { var a = o.from || 0, b = o.to == null ? 100 : o.to, d = o.len || 1.4, pad = String(b).length;
-    for (var k = 0; k <= Math.round(d * 30); k++) { var p = k / Math.round(d * 30), v = Math.round(a + (b - a) * (1 - Math.pow(1 - p, 3))); set(e, { textContent: String(v).padStart(pad, "0") }, t + k / 30); } });
-  Y("swap", function (e, o, t) { var list = o.words || [e.textContent], gap = o.gap || 0.4; list.forEach(function (w, i) { set(e, { textContent: w }, t + i * gap); }); });
+    for (var k = 0; k <= Math.round(d * 30); k++) { var p = k / Math.round(d * 30), v = Math.round(a + (b - a) * (1 - Math.pow(1 - p, 3))); set(e, { textContent: "\u200B" + String(v).padStart(pad, "0") + (o.suffix || "") }, t + k / 30); } });
+  Y("swap", function (e, o, t) { var list = o.words || [e.textContent], gap = o.gap || 0.4; list.forEach(function (w, i) { set(e, { textContent: "\u200B" + w }, t + i * gap); }); });
   // exits
   Y("outUp", function (e, o, t) { var w = TK.split(e, { masked: true }).words; ft(w, { yPercent: 0 }, { yPercent: -115, duration: o.len || 0.4, ease: "power3.in", stagger: 0.04 }, t); });
   Y("outBlur", function (e, o, t) { ft(e, { opacity: 1, filter: "blur(0px)", y: 0 }, { opacity: 0, filter: "blur(16px)", y: -20, duration: o.len || 0.4, ease: "power2.in" }, t); });
@@ -387,10 +393,10 @@
   TK.fx.grain = function (o) { var g2 = $("#tk-grain"), dur = o.duration || C.duration; set(g2, { opacity: o.level == null ? 0.12 : o.level }, 0);
     for (var i = 0, t = 0; t < dur; i++, t = i / 12) set(g2, { x: ((i * 137) % 64) - 32, y: ((i * 89) % 64) - 32 }, t); };
   TK.fx.vignette = function (o) { set($("#tk-vignette"), { opacity: o.level == null ? 1 : o.level }, 0); };
-  TK.fx.flash = function (o) { var f = $("#tk-flash"); if (o.color) set(f, { background: o.color }, o.t);
+  TK.fx.flash = function (o) { var f = $("#tk-flash"); set(f, { background: o.color || "#FFFFFF" }, o.t);
     ft(f, { opacity: 0 }, { opacity: o.peak || 0.7, duration: (o.d || 0.25) * 0.25, ease: "power2.in" }, o.t);
     ft(f, { opacity: o.peak || 0.7 }, { opacity: 0, duration: (o.d || 0.25) * 0.75, ease: "power2.out" }, o.t + (o.d || 0.25) * 0.25); };
-  TK.fx.strobe = function (o) { var f = $("#tk-flash"); for (var i = 0; i < (o.n || 4); i++) { set(f, { opacity: o.peak || 0.8 }, o.t + i * (o.gap || 0.09)); set(f, { opacity: 0 }, o.t + i * (o.gap || 0.09) + 1 / 30); } };
+  TK.fx.strobe = function (o) { var f = $("#tk-flash"); set(f, { background: o.color || "#FFFFFF" }, o.t); for (var i = 0; i < (o.n || 4); i++) { set(f, { opacity: o.peak || 0.8 }, o.t + i * (o.gap || 0.09)); set(f, { opacity: 0 }, o.t + i * (o.gap || 0.09) + 1 / 30); } };
   TK.fx.leak = function (o) {
     var lk = $("#tk-leak"), col = o.color || C.accent, d = o.d || 1.4, fromLeft = o.from !== "right";
     set(lk, { background: "radial-gradient(ellipse 60% 45% at 50% 50%, " + rgba(col, 0.95) + " 0%, " + rgba(col, 0.45) + " 35%, transparent 70%), radial-gradient(ellipse 30% 25% at 62% 44%, rgba(255,240,220,0.85) 0%, transparent 70%)" }, o.t);

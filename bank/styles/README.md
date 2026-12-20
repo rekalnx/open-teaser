@@ -19,7 +19,7 @@ python3 scripts/build.py teaser.json out/ --seed 3   # build; --seed picks betwe
   "fits": ["tech", "audio", "premium"],
   "music": {"mood": ["cinematic", "electronic"], "energy": "low|mid|high", "stop": "at_end|ring", "volume": 1},
   "look": {"ground": "#050506", "ink": "#EDEDE8", "accent": "#hex (only if the style owns its accent)",
-           "grain": 0.12, "vignette": 1, "letterbox": false, "leak": "#hex", "bokeh": "#hex",
+           "grain": 0.12, "vignette": 1 (0 = off), "letterbox": false, "leak": "#hex", "bokeh": "#hex",
            "grade": {"tint": "#7FB2FF", "level": 0.2}, "plate_filter": "brightness(1.2) contrast(1.1)"},
   "type": {"display": {"family": "Inter", "weight": 900, "tracking": "-0.04em", "italic": false},
            "body": {...}, "mono": {...}},
@@ -48,7 +48,10 @@ Roboto, Open Sans, Lato, Poppins. Condensed faces (League Gothic, Oswald) let on
   (colour names allowed), `glow` (accent glow on ground). A missing pack slot uses `fallback` or the shot is dropped.
 - `units`: relative length. The composer spreads the shots over the body and snaps every cut to a beat of the track.
 - `in`: transition into this shot; a list means "pick one by seed". The first shot always starts on a cut.
-- `move`: camera move on the picture. `fx`: rig punches, shakes and overlays at a fraction of the shot.
+- `move`: camera move on the picture (on `solid:`/`grad:`/`glow` cards it moves the colour field).
+- `fx`: rig punches, shakes and overlays at a fraction of the shot. `"flash@0.4"`, or an object to pass options:
+  `{"fx": "flash", "at": 0.4, "color": "accent", "peak": 0.9}`, `{"fx": "streak", "at": 0.3, "y": 700}`,
+  `{"fx": "leak", "at": 0.1, "color": "#FF7AD9"}`. On a flat card, punch and shake move the type too.
 - `text`: copy roles `hook`, `word`, `tag`, `line` (and `brand`, `date`, `cta`), or `"literal": "..."` with any role.
   `pos`: `top|upper|center|lower|low` or a pixel top. `size`: `fill|xxl|xl|l|m|s|xs` (`fill` = as large as the column
   allows). `stack`: one line per word, fitted to one size. `fill`: letters cut out of a pack picture.

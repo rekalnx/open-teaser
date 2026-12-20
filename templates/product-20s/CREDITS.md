@@ -12,7 +12,7 @@ Caption credit: Music: "78 PULSE" by kjartan_abel (freesound.org), CC BY 4.0.
 
 ## Sound effects
 
-`impact-bass-1.mp3`, `whoosh-cinematic.mp3` and `whoosh-short.mp3` come from the sound library bundled with HyperFrames (`npx hyperframes media-use resolve --type sfx --local-only`). The library takes them from Pixabay under the Pixabay Content License, which allows commercial use and redistribution inside derived works without attribution: https://pixabay.com/service/license-summary/
+`whoosh-fast.mp3`, `impact-subdrop.mp3` and `riser-sweep.mp3` are synthesized with ffmpeg for this skill (the same files as in `bank/sfx`). CC0, free to reuse.
 
 ## Pictures and clip
 

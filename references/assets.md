@@ -34,6 +34,21 @@ Fewer files still work. Re-time the cuts to the beat list and drop the shot. Nev
 - **Format.** Names lie: a `.jpg` can be WebP or HEIC (`file assets/in/*`). ffmpeg reads both. The resize recipes below re-encode everything to real JPEG.
 - **Ground.** Phone photos are usually bright: a white wall, a pale table. The template is dark, so use the bright-pack recipe below rather than a CSS tint (a tint over white only gives a grey wall).
 
+## A video instead of photos
+
+Product videos (a turntable spin, a hand demo, a light sweep, a phone-made clip) work for every slot. Each slot takes its own moment and crop from the video, so one clip gives the hook macro, the turning detail, the hero and the moving shot.
+
+1. Map it: `python3 scripts/scan_video.py demo.mp4 scan/`. It prints the shot changes and, per second, brightness (Y), motion and sharpness, and writes `scan/demo-sheet.jpg` with the time on each frame.
+2. Look at the sheet and pick:
+   - `hero`: the steadiest, sharpest moment with the whole product.
+   - `detail-a`, `detail-b`: a close moment, or a wide one with `"zoom": 2` and `"focus"` on the part that matters (logo-free).
+   - `clip-a`: the moment with the most motion (a turn, a light sweep across a surface).
+   - `silhouette`: a dark moment, or a dark part of the frame.
+3. Write each as `{"src": "pack/demo.mp4", "from": 6.0, "zoom": 2.0, "focus": [50, 60]}` in `teaser.json`. Different `from` times keep the shots from repeating.
+
+Watch the size: the composer prints `warning: <slot> is enlarged N x` past 2x. A 1080p 16:9 clip in a 9:16 film is already 1.8x; zoom on top of that turns soft. Use 4K sources for macros, or keep `zoom` at 1.
+A video that shows a recognisable product of another company (a logo, a known shape) is not the person's product: do not use it for their teaser.
+
 ## Making the slots from what you have
 
 ```bash

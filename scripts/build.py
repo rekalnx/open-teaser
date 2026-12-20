@@ -276,7 +276,7 @@ def main():
         return "object-position:%s%% %s%%;" % (fx, fy) if "focus" in m else ""
 
     dark_style = hex_luma(ground) < 0.35
-    spot, vinfo = [0.0], [{}]
+    spot, vinfo, soft = [0.0], [{}], {}
 
     def plate_html(slot, filt, i):
         """returns (html inside .rig, is_video, video_src)"""
@@ -297,6 +297,9 @@ def main():
             return '<div class="solid" style="background:%s"></div>' % ground, False, None
         is_video = src.startswith("assets/clip/")
         size = probe_size(assets[key]) or (1, 1)
+        up = max(W / size[0], H / size[1]) * max(1.0, float(amod.get(key, {}).get("zoom", 1)))
+        if up > 2.0 and key not in soft:  # past 2x a picture turns visibly soft (the SENJA test: 3-7x read as mush)
+            soft[key] = up
         cls = "plate" + (" cover-34" if size[0] >= size[1] and H > W and not is_video else "")
         f, spot[0] = filt, float(look.get("spot", 0))
         y = luma(assets[key], float(amod.get(key, {}).get("from", 0))) if look.get("auto_grade", True) else None
@@ -371,7 +374,7 @@ def main():
                 gid = "g%d_%d" % (i, k)
                 for wi, wd in enumerate(words):
                     h, tid = text_el(tx["role"], wd, top0 + wi * gap, tx.get("size"), i, tx.get("color"))
-                    h = h.replace('class="tk-text ', 'class="tk-text %s ' % gid, 1)
+                    h = h.replace('class="tk-text ', 'data-tk-lead="%s" class="tk-text %s ' % (tx.get("leading", 0.92), gid), 1)
                     t2 = dict(tx, delay=float(tx.get("delay", 0)) + wi * float(tx.get("step", 0.12)))
                     texts.append((h, tid, t2))
                 groups.append(gid)
@@ -413,10 +416,13 @@ def main():
                 nxt = plan[i + 1]["t_in"] if i + 1 < len(plan) else end_in
                 js.append("TK.type.%s(\"#%s\", {\"t\": %.3f});" % (tx["exit"], tid, nxt - 0.32))
         for fxs in s.get("fx", []):
-            name, _, at = fxs.partition("@")
-            ft = round(p["t_in"] + (float(at) if at else 0.3) * dur, 3)
+            # "flash@0.4", or {"fx": "flash", "at": 0.4, "color": "#E8341C", "peak": 0.9} to pass options through
+            extra = dict(fxs) if isinstance(fxs, dict) else {}
+            name, _, at = (extra.pop("fx", "") if extra else fxs).partition("@")
+            at = extra.pop("at", at)
+            ft = round(p["t_in"] + (float(at) if at not in ("", None) else 0.3) * dur, 3)
             if name in ("punch", "shake"):
-                js.append("TK.rig.%s(\"#%s\", {\"t\": %.3f});" % (name, sid, ft))
+                js.append("TK.rig.%s(\"#%s\", %s);" % (name, sid, json.dumps(dict(extra, t=ft))))
                 if name == "punch":
                     sfx_events.append(("impact", ft, 0.5))
             elif name == "bokeh":
@@ -427,6 +433,7 @@ def main():
                     o.update(d=1.2, color=look.get("leak", accent), peak=0.6)
                 if name == "streak":
                     o.update(d=0.7, y=int(H * 0.5))
+                o.update({k: (accent if v == "accent" else ink if v == "ink" else v) for k, v in extra.items()})
                 js.append("TK.fx.%s(%s);" % (name, json.dumps(o)))
         if i:
             to = dict(s.get("in_opts", {}))
@@ -524,8 +531,7 @@ def main():
     init = {"W": W, "H": H, "accent": accent, "ink": ink, "ground": ground, "duration": length, "seed": seed}
     # grain stops crawling once the end card has landed: the card holds dead still to the last frame
     fx_js = ["TK.fx.grain({\"level\": %s, \"duration\": %.2f});" % (look.get("grain", 0.12), end_t + 0.8)]
-    if look.get("vignette", 1):
-        fx_js.append("TK.fx.vignette({\"level\": %s});" % look.get("vignette", 1))
+    fx_js.append("TK.fx.vignette({\"level\": %s});" % look.get("vignette", 1))  # 0 switches it off
     if grade:
         fx_js.append("TK.fx.tint({\"color\": \"%s\", \"level\": %s});" % (grade.get("tint", accent), grade.get("level", 0.35)))
     if look.get("letterbox"):
@@ -555,7 +561,9 @@ def main():
   const tl = gsap.timeline({ paused: true });
   TK.init(tl, %(init)s);
   const fitAll = () => { document.querySelectorAll(".tk-text").forEach(e => TK.fit(e, 28)); %(groups)s.forEach(g => TK.fitGroup("." + g, 28)); };
-  fitAll(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
+  fitAll();
+  // fit again once every face is really loaded (a face only some text uses can arrive after fonts.ready)
+  if (document.fonts) Promise.all(%(families)s.map(f => document.fonts.load("700 100px '" + f + "'").catch(() => 0))).then(() => document.fonts.ready).then(fitAll);
   %(fx)s
   %(js)s
   window.__timelines = window.__timelines || {}; window.__timelines["main"] = tl;
@@ -565,7 +573,7 @@ def main():
 """ % {"style": st["id"], "seed": seed, "res": "portrait" if H > W else "landscape", "W": W, "H": H, "ground": ground, "ink": ink,
        "body_font": font_css(body.get("family", "Inter")), "disp_font": font_css(disp.get("family", "Inter")), "disp_w": disp.get("weight", 900),
        "font_rules": font_rules, "css": "\n".join(css_extra), "len": length, "shots": "\n".join(shots_html), "audio": "\n".join(audio_html),
-       "init": json.dumps(init), "groups": json.dumps(groups), "fx": "\n  ".join(fx_js), "js": "\n  ".join(js)}
+       "init": json.dumps(init), "groups": json.dumps(groups), "families": json.dumps(sorted(fonts)), "fx": "\n  ".join(fx_js), "js": "\n  ".join(js)}
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)
     with open(os.path.join(out, "hyperframes.json"), "w") as f:
@@ -587,6 +595,8 @@ def main():
     with open(os.path.join(out, "build.json"), "w") as f:
         json.dump(summary, f, indent=1)
     print("wrote %s: %d shots, end card at %.2f s, music %s, %d sfx" % (out, len(plan), end_t, summary["music"], len(used)))
+    for k, up in sorted(soft.items()):
+        print("warning: %s is enlarged %.1fx (source %s), it will look soft; lower its zoom or ask for a sharper file" % (k, up, os.path.basename(assets[k])))
     if summary["credit"] and summary["credit"] != "none required":
         print("caption credit: " + summary["credit"])
 

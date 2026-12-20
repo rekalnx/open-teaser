@@ -66,13 +66,13 @@ Cut to its music's beats (104 bpm: 0.01, 0.55, 1.05, 1.56, 2.13, 2.71, 3.31, 3.8
 | Beat | Time | Scale | On screen | Words | Sound |
 |---|---|---|---|---|---|
 | Hook | 0-3.31 | macro | texture fills the frame, light sweep | hook line from frame 0, 0.27 s apart | music in |
-| Build 1 | 3.31-5.01 | macro | machined detail spins, focus pulls in | none | whoosh-short 0.15 s before the cut |
-| Build 2 | 5.01-6.71 | type | one word filled with the material | one word | whoosh-short |
-| Build 3 | 6.71-9.39 | macro, moving | clip: the product's light comes on, glow follows | none | impact-bass-1 when the light peaks |
-| Build 4 | 9.39-11.73 | medium | top view turns and settles | none | whoosh-cinematic starts 10.96, peaks on the reveal |
+| Build 1 | 3.31-5.01 | macro | machined detail spins, focus pulls in | none | whoosh-fast 0.15 s before the cut |
+| Build 2 | 5.01-6.71 | type | one word filled with the material | one word | whoosh-fast |
+| Build 3 | 6.71-9.39 | macro, moving | clip: the product's light comes on, glow follows | none | impact-subdrop when the light peaks |
+| Build 4 | 9.39-11.73 | medium | top view turns and settles | none | riser-sweep starts 11.5, peaks on the reveal (13.86) |
 | Conceal | 11.73-13.86 | wide, dark | silhouette, rim light only | none | |
 | Reveal | 13.86-17.32 | wide | the light comes up, hero pull-back 2.2 s | tag line from 15.02 | music ends 17.0 (the drop) |
-| End card | 17.32-20 | | wordmark, accent ring, date | name + date | impact-bass-1 on the cut |
+| End card | 17.32-20 | | wordmark, accent ring, date | name + date | impact-subdrop on the cut |
 
 Cuts for `qa.py`: `3.31,5.01,6.71,9.39,11.73,13.86,17.32`. The end card lands at 87% and holds 2.68 s.
 
