@@ -11,7 +11,7 @@
 ## Type
 
 - One family for everything plus one monospace for meta (date, codes, small labels). Bundled in HyperFrames: Inter (400/700/900), Space Mono, JetBrains Mono, Montserrat, Outfit, Oswald and others; any other family needs `@font-face` to a file in `assets/fonts/`.
-- Sizes at 1080x1920: hero single word 110-140 px bold, tight tracking (-0.04em); quiet line 48-60 px regular; meta 32-44 px mono, tracking 0.2-0.32em caps; type-only wordmark 100-120 px bold caps, tracking ~0.34em.
+- Sizes at 1080x1920: hero single word 110-140 px bold (250 px when filled with a picture), tight tracking (-0.04em); line over a picture 64 px semibold with a soft shadow (48-60 px regular on a plain ground); meta 32-44 px mono, tracking 0.2-0.32em caps; type-only wordmark 100-120 px bold caps, tracking ~0.34em.
 - At 1920x1080: hero 120-180 px; quiet line 40-52 px; meta 26-34 px; type-only wordmark 110-140 px. Root `data-resolution="landscape"` (9:16 is `portrait`).
 - Nothing meant to be read under 28 px (9:16) or 26 px (16:9).
 - 1-5 words per screen (9:16), up to 8 (16:9). No captions, no paragraphs.
@@ -42,7 +42,7 @@ Tested in the render: warm tint plus warm ground turned the example's blue-grey 
 ## Layout
 
 - One subject per frame. Text over imagery: 64 px semibold with a soft shadow (smaller reads as a caption on a phone). The one big word sits over a blurred, darkened plate of the texture, so the type shot stays in the same film.
-- Text boxes stay in the safe zone: x 192-888 between y 288 and 840. `product-20s` shrinks any line that would overflow, so long names and words in other languages fit.
+- `product-20s` keeps its text boxes at x 192-888 (inside the safe zone below, and centred on 540) and shrinks any line that would overflow, so long names and words in other languages fit.
 - 9:16 safe zone (HyperFrames `check` warns on it): text inside x 120-888 between y 288-840, and inside x 300-780 (keep it centred) between y 840-1248. Below 1248 px and on the right rail only texture or decoration.
 - 16:9: text inside the 80% title-safe box (x 192-1728, y 108-972).
 - Keep the hero word and the art apart: SVG strokes crossing text trigger `text_over_line` and hurt reading.

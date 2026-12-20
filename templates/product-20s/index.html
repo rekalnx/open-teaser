@@ -26,6 +26,7 @@
   - #topwrap img circle(46.5%): shrink until no background shows around a round product.
   - silhouette.jpg: mean luma 8-30, outline visible (recipes in references/assets.md).
   - grade: with a warm or cool trait, set "tint" and "ground" (references/design.md, "Grade from the trait").
+  - #endring and #topglow are the example's light ring: reshape them to the product's own mark, or delete them.
 -->
 <html lang="en" data-resolution="portrait" data-composition-variables='[
   {"id":"brand","type":"string","label":"Wordmark","default":"HALDE"},
@@ -53,16 +54,17 @@
     .line { position: absolute; left: 192px; width: 696px; text-align: center; font-size: 64px; font-weight: 600; letter-spacing: -0.015em; white-space: nowrap;
       text-shadow: 0 2px 24px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.5); }
     .line span { opacity: 0; }
-    #wordbg { filter: blur(26px) brightness(0.32) saturate(0.9); }
+    #wordbg { filter: blur(26px) brightness(0.2) saturate(0.9); }
     #word { position: absolute; left: 220px; width: 640px; top: 470px; text-align: center; white-space: nowrap; font-size: 250px; font-weight: 900; letter-spacing: -0.05em; line-height: 1;
-      background: url(assets/img/detail-b.jpg) 50% 50% / 700px auto; -webkit-background-clip: text; background-clip: text; color: transparent; filter: brightness(1.5); }
+      background: url(assets/img/detail-b.jpg) 50% 50% / 700px auto; -webkit-background-clip: text; background-clip: text; color: transparent; filter: brightness(1.7);
+      -webkit-text-stroke: 1.5px rgba(237,237,232,0.28); /* keeps dark parts of the fill readable */ }
     #clipglow { position: absolute; left: -200px; width: 1480px; top: 1230px; height: 420px; border-radius: 50%; mix-blend-mode: screen; filter: blur(30px); opacity: 0; }
     #topwrap { position: absolute; left: 50%; top: 50%; width: 1300px; height: 1300px; margin: -650px 0 0 -650px; }
     #topwrap img { width: 100%; height: 100%; clip-path: circle(46.5% at 50% 50%); }
     #topglow { position: absolute; left: 50%; top: 50%; width: 1060px; height: 1060px; margin: -530px 0 0 -530px; border-radius: 50%; mix-blend-mode: screen; }
-    #endring { position: absolute; left: 360px; top: 470px; width: 360px; height: 76px; border: 3px solid; border-radius: 50%; }
-    #wordmark { position: absolute; left: 192px; width: 696px; top: 590px; text-align: center; white-space: nowrap; font-size: 118px; font-weight: 700; letter-spacing: 0.34em; padding-left: 0.34em; }
-    #date { position: absolute; left: 192px; width: 696px; top: 760px; text-align: center; font-family: "Space Mono", monospace; font-size: 38px; letter-spacing: 0.3em; padding-left: 0.3em; }
+    #endring { position: absolute; left: 360px; top: 580px; width: 360px; height: 76px; border: 3px solid; border-radius: 50%; }
+    #wordmark { position: absolute; left: 192px; width: 696px; top: 690px; line-height: 1; text-align: center; white-space: nowrap; font-size: 118px; font-weight: 700; letter-spacing: 0.34em; padding-left: 0.34em; }
+    #date { position: absolute; left: 300px; width: 480px; top: 880px; text-align: center; font-family: "Space Mono", monospace; font-size: 38px; letter-spacing: 0.3em; padding-left: 0.3em; }
     #grade { position: absolute; inset: 0; mix-blend-mode: soft-light; opacity: 0.45; pointer-events: none; display: none; }
     #grain { position: absolute; inset: -64px; background: url(assets/img/grain.png); mix-blend-mode: overlay; opacity: 0.14; pointer-events: none; }
     #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse 85% 70% at 50% 48%, transparent 55%, rgba(0,0,0,0.55) 100%); pointer-events: none; }
@@ -183,8 +185,10 @@
 
     // S7 the light comes up on the whole product while the camera pulls back (the hero move)
     tl.fromTo("#sil2", { scale: 1.18 }, { scale: 1.0, duration: 2.2, ease: "power3.inOut" }, 13.86);
-    tl.fromTo("#hero", { scale: 1.18, opacity: 0 }, { scale: 1.0, duration: 2.2, ease: "power3.inOut" }, 13.86);
-    tl.to("#hero", { opacity: 1, duration: 0.9, ease: "none" }, 13.86);
+    if (document.getElementById("hero")) { // PRE-RELEASE: delete the #hero img and the silhouette carries the pull-back
+      tl.fromTo("#hero", { scale: 1.18, opacity: 0 }, { scale: 1.0, duration: 2.2, ease: "power3.inOut" }, 13.86);
+      tl.to("#hero", { opacity: 1, duration: 0.9, ease: "none" }, 13.86);
+    }
     tl.fromTo("#sweep7", { xPercent: -60 }, { xPercent: 60, duration: 2.0, ease: "power2.inOut" }, 14.4);
     words(document.getElementById("tag"), TAG).forEach((s, i) => tl.set(s, { opacity: 1 }, 15.02 + i * 0.27));
 

@@ -26,7 +26,7 @@ A teaser is half sound. What was measured in the brand teasers (from level and s
    python3 ${HERMES_SKILL_DIR}/scripts/music.py search "dark minimal pulse"
    python3 ${HERMES_SKILL_DIR}/scripts/music.py get <id> --out assets/audio/music.m4a --length <end-card cut minus 0.32>
    ```
-   It cuts the track, adds the fades and appends the credit to `assets/audio/CREDITS.md`. A CC BY track must be credited in the post caption. Prefer rhythmic tracks around 90-120 bpm for a cut-on-beat film.
+   Run it from the project folder: it cuts the track, adds the fades and appends the credit to `CREDITS.md` there (delete the template's old "78 PULSE" section). Tested: 17.0 s AAC 48 kHz out, credit written. A CC BY track must be credited in the post caption. Prefer rhythmic tracks around 90-120 bpm for a cut-on-beat film.
 3. **The product template's own track** ("78 PULSE", CC BY 4.0, credit in its `CREDITS.md`). It is cut to 17.0 s, with the beat list in `structure.md` sheet E.
 4. **Synthesized placeholders** (`scripts/sfx.py`, below), only when nothing else is reachable. Say so in the delivery note.
 

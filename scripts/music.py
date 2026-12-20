@@ -4,7 +4,8 @@
   python3 music.py search "dark minimal pulse"            list candidates (id, seconds, licence, title)
   python3 music.py get <id> --out assets/audio/music.m4a --length 17.0 [--start 0]
                                                             download, cut, fade in 0.4 s / out 0.38 s,
-                                                            and append the credit to CREDITS.md beside it
+                                                            and append the credit to ./CREDITS.md (run it from the
+                                                            project folder; delete the template's old Music section)
 
 Only search results between 12 s and 240 s are listed. Pick by ear when you can; otherwise prefer a track
 whose title or tags say pulse, minimal, ambient or cinematic, and check it with `npx hyperframes beats`.
@@ -64,9 +65,9 @@ def get(track_id, out, length, start):
               f"{length:g} s from {start:g} s.\nSource: {meta.get('foreign_landing_url')}\nLicence: {lic}, {meta.get('license_url')}\n")
     if meta["license"] == "by":
         credit += f"Caption credit: Music: \"{meta['title']}\" by {meta.get('creator')}, {lic}.\n"
-    with open(os.path.join(os.path.dirname(out) or ".", "CREDITS.md"), "a", encoding="utf-8") as f:
+    with open("CREDITS.md", "a", encoding="utf-8") as f:
         f.write(credit)
-    print(f"wrote {out} ({length:g} s); credit appended to CREDITS.md; licence {lic}")
+    print(f"wrote {out} ({length:g} s); credit appended to ./CREDITS.md (remove any older Music section there); licence {lic}")
 
 
 def main(argv):
