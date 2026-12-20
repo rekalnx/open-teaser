@@ -310,7 +310,7 @@
 
   // ======================= CAMERA MOVES (on .plate) =======================
   function M(name, fn) { TK.move[name] = function (s, o) { var P = parts(s); return fn(P, o || {}, o.t, o.d); }; }
-  M("push", function (P, o, t, d) { ft(P.plate, { scale: o.from || 1 }, { scale: o.to || 1.1, duration: d, ease: o.ease || "none" }, t); });
+  M("push", function (P, o, t, d) { ft(P.plate, { scale: o.from || 1 }, { scale: o.to || 1.16, duration: d, ease: o.ease || "none" }, t); });
   M("pull", function (P, o, t, d) { ft(P.plate, { scale: o.from || 1.22 }, { scale: o.to || 1, duration: d, ease: o.ease || "power2.out" }, t); });
   M("ramp", function (P, o, t, d) { ft(P.plate, { scale: o.from || 1.55 }, { scale: o.to || 1, duration: d, ease: "expo.out" }, t); });
   M("hero", function (P, o, t, d) { ft(P.plate, { scale: o.from || 1.2 }, { scale: o.to || 1, duration: Math.min(d, o.len || 2.2), ease: "power3.inOut" }, t); });
@@ -326,6 +326,8 @@
   // ======================= RIG (on .rig): punches, shakes =======================
   TK.rig.punch = function (s, o) { var P = parts(s); ft(flat(P) ? P.shot : P.rig, { scale: 1 + (o.amt || 0.06) }, { scale: 1, duration: o.d || 0.4, ease: "power2.out" }, o.t); };
   function flat(P) { return P.plate && P.plate.classList.contains("solid"); }
+  // a slow vertical float for flat type cards, so no frame holds dead still (punch uses scale, so they do not fight)
+  TK.rig.float = function (s, o) { var P = parts(s); ft(P.shot, { y: o.amt || 16 }, { y: -(o.amt || 16), duration: o.d, ease: "none" }, o.t); };
   TK.rig.shake = function (s, o) {
     var P = parts(s), r = rng(C.seed + Math.round(o.t * 97)), n = Math.max(3, Math.round((o.d || 0.3) * 30)), amp = o.amp || 14;
     for (var i = 0; i < n; i++) { var k = 1 - i / n; set(P.rig, { x: (r() - 0.5) * 2 * amp * k, y: (r() - 0.5) * 2 * amp * k, rotation: (r() - 0.5) * 1.2 * k }, o.t + i / 30); }
@@ -360,7 +362,7 @@
   Y("glow", function (e, o, t) { var a = o.color || C.accent; fi(e, { opacity: 0, textShadow: "0 0 0px " + rgba(a, 0) }, { opacity: 1, textShadow: "0 0 40px " + rgba(a, 0.9), duration: 0.35, ease: "power2.out" }, t);
     fi(e, { textShadow: "0 0 40px " + rgba(a, 0.9) }, { textShadow: "0 0 14px " + rgba(a, 0.45), duration: 0.6, ease: "power2.out" }, t + 0.35); });
   Y("scramble", function (e, o, t) {
-    var s = TK.split(e), glyph = o.glyphs || "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=/<>", r = rng(C.seed + 11), per = o.len || 0.9, n = s.chars.length;
+    var s = TK.split(e), glyph = o.glyphs || "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=/<>", r = rng(C.seed + 11), per = Math.min(o.len || 0.45, 0.5), n = s.chars.length;
     s.chars.forEach(function (c, i) { var real = c.textContent, lock = t + (i / Math.max(1, n - 1)) * per * 0.7 + per * 0.3;
       set(c, { opacity: 0 }, 0); set(c, { opacity: 1 }, t);
       for (var k = t; k < lock; k += 1 / 24) set(c, { textContent: real === " " ? " " : glyph[Math.floor(r() * glyph.length)] }, k);

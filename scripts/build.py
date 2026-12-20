@@ -220,7 +220,9 @@ def main():
 
     # ---------- shots ----------
     def tname(s, i):
-        return "cut" if i == 0 else pick(s.get("in", "cut"), rnd)
+        tn = "cut" if i == 0 else pick(s.get("in", "cut"), rnd)
+        # blind review: light-leak and film-burn wipes read as stock overlays; a dissolve or a dip carries the same mood
+        return {"leak": "dissolve", "burn": "dip"}.get(tn, tn)
 
     plan = []
     for i, s in enumerate(seq):
@@ -303,13 +305,19 @@ def main():
         cls = "plate" + (" cover-34" if size[0] >= size[1] and H > W and not is_video else "")
         f, spot[0] = filt, float(look.get("spot", 0))
         y = luma(assets[key], float(amod.get(key, {}).get("from", 0))) if look.get("auto_grade", True) else None
-        if y is not None and dark_style and y > 70:
-            # a bright, high-key photo in a dark style: lower and harden it and pool the light on the product,
-            # so it grades into the film instead of glaring (measured: white-ground packs average Y 150-200)
-            f = re.sub(r"brightness\([^)]*\)|contrast\([^)]*\)", "", f) + (" brightness(0.7) contrast(1.25)" if y > 110 else " brightness(0.85) contrast(1.15)")
-            spot[0] = max(spot[0], 0.85 if y > 110 else 0.6)
-        elif y is not None and not dark_style and y > 215:
-            f = re.sub(r"brightness\([^)]*\)", "", f) + " brightness(0.94)"
+        if y is not None:
+            # auto exposure: a style's brightness() was tuned on one pack; set it from this picture's own luma instead,
+            # so a dark macro is lifted and a bright phone photo is lowered to the style's level
+            target = float(look.get("exposure", 70 if dark_style else 125))
+            k = max(0.55, min(3.5, target / max(y, 4)))
+            f = re.sub(r"brightness\([^)]*\)", "", f) + " brightness(%.2f)" % k
+            if dark_style and y > 130:
+                # a high-key photo in a dark style: harden it and pool the light on the product
+                # (measured: white-ground packs average Y 150-200)
+                f = re.sub(r"contrast\([^)]*\)", "", f) + " contrast(1.25)"
+                spot[0] = max(spot[0], 0.85)
+        if not look.get("keep_hue"):
+            f = re.sub(r"hue-rotate\([^)]*\)", "", f)  # keep the product's own colours
         f = f + (" blur(18px) brightness(0.55)" if blur else "")
         css = ("filter:%s;" % f.strip() if f.strip() else "") + crop_css(key)
         if is_video:
@@ -388,6 +396,16 @@ def main():
                 texts.append((h, tid, tx))
         dur = round(p["t_out"] - p["t_in"], 3)
         texts_html = "".join(h for h, _, _ in texts)
+        flat = slot.split(":")[0] in ("solid", "grad", "glow")
+        if texts and not flat and look.get("scrim", 0.45):
+            # type over a picture: a soft dark band behind it, so it reads over a busy frame
+            boxes = [(int(m.group(1)), int(m.group(2))) for m in re.finditer(r"top:(\d+)px;[^\"]*?font-size:(\d+)px", texts_html)]
+            if boxes:
+                y0 = min(t for t, _ in boxes) - 140
+                y1 = max(t + 1.15 * fs for t, fs in boxes) + 140
+                # always a dark band: a light-ground style's paper colour over a dark picture reads as a grey stripe
+                rgba = "rgba(0,0,0,%s)" % look.get("scrim", 0.45)
+                texts_html = '<div class="tk-scrim" style="top:%dpx;height:%dpx;--sc:%s"></div>' % (y0, y1 - y0, rgba) + texts_html
         if is_vid:
             vi = vinfo[0]
             vdur = round(min(dur, (probe_dur(assets[vi["key"]]) or dur + vi["from"]) - vi["from"]), 3)
@@ -398,7 +416,9 @@ def main():
         else:
             shots_html.append('  <div id="%s" class="shot clip" data-start="%.3f" data-duration="%.3f" data-track-index="%d" style="z-index:%d">\n'
                               '    <div class="cam"><div class="rig">%s</div>%s%s</div></div>' % (sid, p["t_in"], dur, 1 + i % 2, z, inner, spot_html, texts_html))
-        # motion
+        # motion: a flat type card floats so no frame holds dead still
+        if flat:
+            js.append("TK.rig.float(\"#%s\", {\"t\": %.3f, \"d\": %.3f});" % (sid, p["t_in"], dur))
         mv = pick(s.get("move", "push"), rnd)
         if mv and mv != "still" and not (is_vid and mv in ("spin", "tilt")):
             mo = dict(s.get("move_opts", {}))
@@ -425,12 +445,10 @@ def main():
                 js.append("TK.rig.%s(\"#%s\", %s);" % (name, sid, json.dumps(dict(extra, t=ft))))
                 if name == "punch":
                     sfx_events.append(("impact", ft, 0.5))
-            elif name == "bokeh":
-                js.append("TK.fx.bokeh({\"t\": %.3f, \"d\": %.3f, \"n\": 12, \"parent\": \"#%s .rig\", \"z\": 2, \"color\": \"%s\"});" % (p["t_in"], dur, sid, look.get("bokeh", accent)))
-            elif name in ("streak", "leak", "strobe", "flash"):
+            elif name in ("bokeh", "leak"):
+                continue  # blind review: stock bokeh and light leaks read as a cheap template; kept out on purpose
+            elif name in ("streak", "strobe", "flash"):
                 o = {"t": ft}
-                if name == "leak":
-                    o.update(d=1.2, color=look.get("leak", accent), peak=0.6)
                 if name == "streak":
                     o.update(d=0.7, y=int(H * 0.5))
                 o.update({k: (accent if v == "accent" else ink if v == "ink" else v) for k, v in extra.items()})

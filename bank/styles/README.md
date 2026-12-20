@@ -60,7 +60,7 @@ Roboto, Open Sans, Lato, Poppins. Condensed faces (League Gothic, Oswald) let on
 ### Functions (bank/kit/teaser-kit.js)
 - transitions `in`: cut, whip (dir left|right|up|down), push (dir), cover (dir up|down), zoomThrough (scale, flash),
   pullBack, iris (x, y in %), wipe (dir) with a light edge, slant, doors (dir v|h), shutter (n), bands (n), dip (color),
-  flash (color, peak), dissolve, spin (deg), stretch (axis x|y), glitch, burn (color, x, y), leak (color),
+  flash (color, peak), dissolve, spin (deg), stretch (axis x|y), glitch,
   typeMask (text: the next shot seen through a growing word), cardOut
 - moves: push (from, to, ease), pull, ramp (fast settle from `from`), hero (power3.inOut reveal, len), drift (scale, x, y),
   pan (dir, amt), rise (amt), spin (from, to, s0, s1), rack (focus pull), tilt (3D), still
@@ -75,6 +75,11 @@ Roboto, Open Sans, Lato, Poppins. Condensed faces (League Gothic, Oswald) let on
         "hold": 2.6, "sfx": "impact", "riser": true}
 ```
 The card lands within 0.6 s of its cut and then holds still. Music stops on the cut (`stop: at_end`) with a hit.
+
+Left out on purpose (a blind review against brand teasers read them as stock template): `bokeh` and `leak` fx are
+skipped, `leak` and `burn` transitions become `dissolve` and `dip`. Brightness in `filter`/`plate_filter` is replaced
+by auto exposure from each picture's luma (set `look.exposure` for a darker or brighter target); `hue-rotate` is
+dropped unless `look.keep_hue` is true, so the product keeps its own colours.
 
 ## The bar
 Measured on brand teasers (Samsung, Apple, Nothing, Figma, Vercel, Linear, Raycast, Arc). A style ships only if:

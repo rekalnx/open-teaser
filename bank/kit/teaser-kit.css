@@ -47,3 +47,7 @@ html, body { overflow: hidden; background: var(--tk-ground, #050506); }
 /* a pool of light on the product: darkens the frame edges of a bright photo (set by the composer per plate) */
 .tk-spot { position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse 64% 50% at 50% 58%, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 32%, rgba(0,0,0,var(--sp,0.85)) 100%); }
+
+/* soft band behind type that sits on a picture: keeps it readable over a busy frame */
+.tk-scrim { position: absolute; left: 0; right: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, var(--sc) 30%, var(--sc) 70%, transparent 100%); }
