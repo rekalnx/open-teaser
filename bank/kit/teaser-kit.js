@@ -231,7 +231,8 @@
   });
 
   T("flash", { d: 0.36, top: "b", sfx: "hit", sfxAt: 0.3, energy: 3 }, function (A, B, o, t, d) {
-    var f = $("#tk-flash"); set(f, { background: o.color || "#FFFFFF" }, t);
+    // a blink to black: three judge rounds read a white flash between shots as a cheap preset
+    var f = $("#tk-flash"); set(f, { background: o.color || "#000000" }, t);
     ft(f, { opacity: 0 }, { opacity: o.peak || 0.95, duration: d * 0.3, ease: "power2.in" }, t);
     ft(f, { opacity: o.peak || 0.95 }, { opacity: 0, duration: d * 0.7, ease: "power2.out" }, t + d * 0.3);
     ft(A.cam, { scale: 1 }, { scale: 1.04, duration: d * 0.3, ease: "power2.in" }, t);
@@ -396,7 +397,7 @@
     for (var i = 0, t = 0; t < dur; i++, t = i / 12) set(g2, { x: ((i * 137) % 64) - 32, y: ((i * 89) % 64) - 32 }, t); };
   TK.fx.vignette = function (o) { set($("#tk-vignette"), { opacity: o.level == null ? 1 : o.level }, 0); };
   TK.fx.flash = function (o) { var f = $("#tk-flash"); set(f, { background: o.color || "#FFFFFF" }, o.t);
-    ft(f, { opacity: 0 }, { opacity: o.peak || 0.7, duration: (o.d || 0.25) * 0.25, ease: "power2.in" }, o.t);
+    ft(f, { opacity: 0 }, { opacity: o.peak || 0.35, duration: (o.d || 0.25) * 0.25, ease: "power2.in" }, o.t);
     ft(f, { opacity: o.peak || 0.7 }, { opacity: 0, duration: (o.d || 0.25) * 0.75, ease: "power2.out" }, o.t + (o.d || 0.25) * 0.25); };
   TK.fx.strobe = function (o) { var f = $("#tk-flash"); set(f, { background: o.color || "#FFFFFF" }, o.t); for (var i = 0; i < (o.n || 4); i++) { set(f, { opacity: o.peak || 0.8 }, o.t + i * (o.gap || 0.09)); set(f, { opacity: 0 }, o.t + i * (o.gap || 0.09) + 1 / 30); } };
   TK.fx.leak = function (o) {

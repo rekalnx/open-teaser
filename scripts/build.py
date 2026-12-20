@@ -366,12 +366,14 @@ def main():
             # so a dark macro is lifted and a bright phone photo is lowered to the style's level
             target = float(look.get("exposure", 70 if dark_style else 125))
             k = max(0.55, min(3.5, target / max(y, 4)))
+            if dark_style and y > 130 and is_video:
+                k = max(k, 0.78)  # footage of skin and rooms goes muddy brown past this (round 6); stills can go lower
             f = re.sub(r"brightness\([^)]*\)", "", f) + " brightness(%.2f)" % k
             if dark_style and y > 130:
                 # a high-key photo in a dark style: harden it and pool the light on the product
                 # (measured: white-ground packs average Y 150-200)
-                f = re.sub(r"contrast\([^)]*\)", "", f) + " contrast(1.25)"
-                spot[0] = max(spot[0], 0.85)
+                f = re.sub(r"contrast\([^)]*\)", "", f) + (" contrast(1.12)" if is_video else " contrast(1.25)")
+                spot[0] = max(spot[0], 0.5 if is_video else 0.85)
         if not look.get("keep_hue"):
             f = re.sub(r"hue-rotate\([^)]*\)", "", f)  # keep the product's own colours
         f = f + (" blur(18px) brightness(0.55)" if blur else "")
@@ -456,15 +458,21 @@ def main():
         dur = round(p["t_out"] - p["t_in"], 3)
         texts_html = "".join(h for h, _, _ in texts)
         flat = slot.split(":")[0] in ("solid", "grad", "glow")
-        if texts and not flat and look.get("scrim", 0.45):
+        if texts and not flat and dark_style and look.get("scrim", 0.45):  # on a paper ground the shade reads as a grey band (round 7)
             # type over a picture: a soft dark band behind it, so it reads over a busy frame
             boxes = [(int(m.group(1)), int(m.group(2))) for m in re.finditer(r"top:(\d+)px;[^\"]*?font-size:(\d+)px", texts_html)]
             if boxes:
-                y0 = min(t for t, _ in boxes) - 140
-                y1 = max(t + 1.15 * fs for t, fs in boxes) + 140
-                # always a dark band: a light-ground style's paper colour over a dark picture reads as a grey stripe
+                y0 = min(t for t, _ in boxes)
+                y1 = max(t + 1.15 * fs for t, fs in boxes)
+                # shade from the nearer frame edge, never a band across the middle: judges read a band over a face
+                # as a grey rendering artefact (round 6)
                 rgba = "rgba(0,0,0,%s)" % look.get("scrim", 0.45)
-                texts_html = '<div class="tk-scrim" style="top:%dpx;height:%dpx;--sc:%s"></div>' % (y0, y1 - y0, rgba) + texts_html
+                if (y0 + y1) / 2 < H / 2:
+                    top, hgt, deg = 0, int(y1 + 320), 180
+                else:
+                    top, hgt, deg = int(y0 - 320), H - int(y0 - 320), 0
+                texts_html = ('<div class="tk-scrim" style="top:%dpx;height:%dpx;background:linear-gradient(%ddeg, %s 0%%, %s 45%%, transparent 100%%)"></div>'
+                              % (top, hgt, deg, rgba, rgba)) + texts_html
         if is_vid:
             vi = vinfo[0]
             vdur = round(min(dur, (probe_dur(assets[vi["key"]]) or dur + vi["from"]) - vi["from"]), 3)
