@@ -37,6 +37,8 @@ Every film holds back, then opens. This is what separates a brand film from a sl
 - **Textures, 0-3 clips (up to 5 in a planned film).** Everything that is not a portrait of the product goes here, people using it included. A plan may leave some out: put them in yourself. What the product is made of, smells of, or is used on: stone, wood, skin, fabric, water. **Texture 1 belongs to word 1, texture 2 to word 2, texture 3 to word 3**, so pick the words and the pictures together. No other product may be visible in them.
 - **Air, 0-1 clip.** Smoke, mist, light on a wall, water.
 - Portrait clips at 1080 wide or more, at least 4 s, locked-off or slow. Landscape works; it is enlarged about 1.8x.
+- **How to send clips to a chat bot**: as a file (not as a chat video, which gets squeezed), each under 20 MB, the most a Telegram bot can receive. 8 to 10 seconds at 1080p is enough, only 8 are used. A bigger clip: trim it on the phone, or copy it to a folder on the computer and send the path.
+- iPhone clips: HDR video off in the camera settings, or the colours come out paler (`prep` says so).
 - Missing material: free stock footage (Pexels, Pixabay) is fine for textures and air. Ask before downloading. Never pass off another company's product as the person's.
 
 ## film.json
@@ -79,11 +81,11 @@ Put it beside the clips; paths are relative to it.
 2. **Look at `prep.jpg`**, read each product's box off the grid, add the boxes, run `prep` again. The outline now shows bright on a dark frame. It must hug the product: no missing cap, no piece of wall. The edge light follows this line, so a mistake here is drawn in light. If not: tighten the box, add `stand`, draw `outline`, or set it to `false`.
 3. `python3 film.py plan film.json --model noir --length 47` prints the shot list and writes `cut.json`. Keep it, or change it (`references/cuts.md`) and add `"cut": "cut.json"` to the brief. Skip this step for a fixed film.
 4. `python3 film.py stills film.json` makes one sheet with a frame per shot (about a minute). **Look at every frame**: product whole and lit, words readable and not cut by the product, no other brand, no frame that says nothing. Fix the brief and repeat. `stills film.json 9.5 26.8` shows chosen seconds.
-5. `python3 film.py draft film.json`: the whole film at half size with sound, for the person to approve.
-6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness). Both must say PASS. A WARN about a dark second after the lift names the second: raise `exposure` on the clip that plays there.
+5. `python3 film.py draft film.json`: the whole film at half size with sound, for the person to approve. **Start `draft`, `final` and `test_film.py` in the background with a notice when they end**, and look in now and then: after the first frames they print how long they will take, then a line at least once a minute.
+6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness). Both must say PASS; a film that fails them is called `...-failed.mp4`. The film gets its name, `brand-style-length.mp4`, only when it is whole: a stopped run leaves an earlier film as it was. A WARN about a dark second after the lift names the second: raise `exposure` on the clip that plays there.
 7. Deliver the file with the caption credit it prints. All bundled tracks are CC BY: **the credit is required**. Up to 70 s the file stays under 50 MB, the most a Telegram bot may send; a longer film needs a link or a smaller copy.
 
-`--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1 (with 3 workers about 5), and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number, `--workers 2` lowers it. `scripts/qa.py` is for the composer's films, not for these.
+`--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1 (with 3 workers about 5), and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number that fits the free memory, `--workers 1` is the safest. `scripts/qa.py` is for the composer's films, not for these.
 
 ## What keeps it good
 

@@ -984,7 +984,7 @@ def show(kind, brief, n, out):
         F.die("show lights, looks, type, shots or cuts")
     names = list(shelves()[kind])
     with F.pool(n, *brief) as P:
-        ims = P.map(one, [(kind, x) for x in names])
+        ims = list(P.map(one, [(kind, x) for x in names]))
     out = out or F.os.path.join(S["spec"]["root"], f"show-{kind}.jpg")
     cv2.imwrite(out, F.sheet(ims))
     print("look at", out)

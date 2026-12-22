@@ -13,6 +13,7 @@ Options: --model STYLE   --length SECONDS   --seed N   --workers N   --out FILE 
 Briefs: references/film.md. Cuts: references/cuts.md. Needs ffmpeg, numpy, scipy, opencv, pillow.
 """
 import argparse
+import contextlib
 import functools
 import hashlib
 import json
@@ -21,6 +22,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+import unicodedata
 
 try:
     import cv2
@@ -91,6 +94,9 @@ def read_spec(path, model=None, length=None, seed=None):
     sp.update({k: v for k, v in (("length", length), ("seed", seed)) if v is not None})
     sp["model"] = model or sp.get("model", "rhythm")
     sp["length"] = float(sp.get("length", 30))
+    for k, v in sp.items():         # an accent stored as a letter of its own would be drawn beside its letter
+        if isinstance(v, str) and k != "root":
+            sp[k] = unicodedata.normalize("NFC", v)
     if not 6 <= sp["length"] <= 180:
         die("length must be 6 to 180 seconds")
     if isinstance(sp.get("cut"), str):
@@ -116,8 +122,11 @@ def read_spec(path, model=None, length=None, seed=None):
     sp.setdefault("kind", "")
     sp.setdefault("note_label", "NOTE")
     sp.setdefault("folio", "N° 01")
-    main = sp.get("font") or style.get("font") or "serif"
-    sp["font"], sp["label_font"] = face(sp, main), face(sp, sp.get("label_font") or style.get("label_font") or main)
+    sp["notes"] = [unicodedata.normalize("NFC", str(n)) for n in sp["notes"]]
+    main, small = sp.get("font") or style.get("font") or "serif", sp.get("label_font") or style.get("label_font")
+    sp["font"], sp["label_font"] = face(sp, main), face(sp, small or main)
+    if small and unknown(copy(sp), sp["label_font"]) and not unknown(copy(sp), sp["font"]):
+        sp["label_font"] = sp["font"]           # the style's small face lacks the letters, the person's has them
     clips = [dict(c, role="product", id=f"product-{i+1}") for i, c in enumerate(sp["product"])]
     clips += [dict(c, role="texture", id=f"texture-{i+1}") for i, c in enumerate(sp.get("textures", [])[:3 if not style else 5])]
     clips += [dict(sp["air"], role="air", id="air")] if sp.get("air") else []
@@ -128,15 +137,29 @@ def read_spec(path, model=None, length=None, seed=None):
     return sp, clips
 
 
-def missing_glyphs(sp):
+def copy(sp):
+    """every letter the film may show"""
     txt = "".join([sp["brand"], sp["word"], sp["line"], sp["date"], sp["kind"], sp["note_label"], sp["folio"], *sp["notes"]])
-    txt += "".join(str(y.get("text", "")) for x in (sp.get("cut") or {}).get("shots", []) for y in x.get("type", []) if not str(y.get("text", "")).startswith("$"))
-    out = set()
-    for x in {sp["font"], sp["label_font"]}:
-        f = ImageFont.truetype(x, 60)
-        none = bytes(f.getmask("\uffff"))
-        out |= {c for c in txt + txt.upper() if not c.isspace() and bytes(f.getmask(c)) == none}
-    return sorted(out)
+    return txt + "".join(str(y.get("text", "")) for x in (sp.get("cut") or {}).get("shots", []) for y in x.get("type", []) if not str(y.get("text", "")).startswith("$"))
+
+
+def unknown(txt, path):
+    """the letters this font file cannot draw"""
+    f = ImageFont.truetype(path, 60)
+    none = bytes(f.getmask("\uffff"))
+    return sorted(c for c in set(txt + txt.upper()) if not c.isspace() and bytes(f.getmask(c)) == none)
+
+
+def readable(sp):
+    """stops at copy this engine would set wrongly: it places letter by letter, from left to right"""
+    txt = copy(sp)
+    odd = [c for c in txt if unicodedata.bidirectional(c) in ("R", "AL") or unicodedata.category(c) in ("Mn", "Mc")]
+    if odd:
+        die(f"the copy has letters that join, stack or run from right to left ({' '.join(sorted(set(odd))[:6])}): this engine cannot set them. Use a Latin, Greek, Cyrillic or CJK spelling")
+    for k in ("font", "label_font"):
+        bad = unknown(txt, sp[k])
+        if bad:
+            die(f'the {k} has no glyph for {" ".join(bad)}: change the copy, or set "{k}" in film.json to a .ttf that has them')
 
 
 def save(d, path):
@@ -145,6 +168,14 @@ def save(d, path):
     with open(tmp, "w") as f:
         json.dump(d, f)
     os.replace(tmp, path)
+
+
+def hdr(c):
+    """phone clips in HDR read pale here"""
+    if is_img(c):
+        return False
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer", "-of", "csv=p=0", c["path"]], capture_output=True, text=True, errors="replace")
+    return any(x in r.stdout for x in ("arib-std-b67", "smpte2084"))
 
 
 def first_frame(c, out):
@@ -1223,9 +1254,7 @@ def loudness(path):
 # --- commands -------------------------------------------------------------------------------------------
 def prep(sp, clips):
     """prep.jpg: each clip's own frame with a 10 % grid, its box, and the outline found"""
-    bad = missing_glyphs(sp)
-    if bad:
-        die(f"the font has no glyph for {' '.join(bad)}: change the copy or set \"font\" to a .ttf that has them")
+    readable(sp)
     tiles, warn, todo = [], [], False
     for c in clips:
         for b in ("box", "stand"):
@@ -1265,6 +1294,8 @@ def prep(sp, clips):
         cv2.putText(head, c["id"], (6, 18), 0, .5, (255, 255, 255), 1, cv2.LINE_AA)
         tiles.append(np.vstack([head, im, np.zeros((0, w, 3), np.uint8)]))
         line = f'{c["id"]:10s} {c["src"]}  enlarged {c["enlarged"]:.2f}x  light {c["gain"]:.2f}x'
+        if hdr(c):
+            warn.append(f'{c["id"]}: an HDR clip, its colours come out paler; film with HDR video switched off in the camera settings if you can')
         if c["role"] == "product":
             if not c.get("box"):
                 todo = True
@@ -1298,9 +1329,30 @@ def prep(sp, clips):
         print("warning: no outline: type goes in front of the product, and the held-product scene becomes plain cuts")
 
 
+@contextlib.contextmanager
 def pool(n, *brief):
-    import multiprocessing as mp
-    return mp.Pool(n, initializer=setup, initargs=brief)
+    """workers that share one brief. One that gets killed ends the job with a sentence; multiprocessing.Pool would wait for it forever"""
+    from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures.process import BrokenProcessPool
+    P = ProcessPoolExecutor(n, initializer=setup, initargs=brief)
+    try:
+        yield P
+    except BrokenProcessPool:
+        die("a render worker was stopped, most likely because the memory ran out: run the same command again with --workers 1")
+    finally:
+        P.shutdown(cancel_futures=True)
+
+
+def workers():
+    """a worker peaks near 0.7 GB: as many as fit in the memory that is free, or in all of it less what the system needs"""
+    free = 14.5
+    try:
+        free = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30 - 1.5
+        with open("/proc/meminfo") as f:
+            free = int(re.search(r"MemAvailable:\s+(\d+)", f.read())[1]) / 2 ** 20 - .8
+    except (AttributeError, ValueError, OSError, TypeError):
+        pass
+    return max(1, min(os.cpu_count() or 2, int(free / .8), 12))
 
 
 def sheet(ims, cols=8):
@@ -1355,16 +1407,12 @@ def main():
         return prep(sp, clips)
     if any(not c.get("box") for c in clips if c["role"] == "product"):
         die("a product clip has no box: run prep first")
-    if missing_glyphs(sp):
-        die("the font misses some letters of the copy: run prep")
+    readable(sp)
     setup(*brief)          # cuts the clips once, before the workers start
-    try:
-        mem = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
-    except (AttributeError, ValueError, OSError):
-        mem = 16
-    n = a.workers or max(1, min(os.cpu_count() or 2, int((mem - 1.5) / .8), 12))   # a worker peaks near 0.7 GB; leave room for the system
+    n = a.workers or workers()
     slug = re.sub(r"[^a-z0-9]+", "-", sp["brand"].lower()).strip("-") or "film"
-    base = os.path.join(sp["root"], f"{slug}-{sp['model']}")
+    kind = sp["cut"].get("style", "cut") if sp.get("cut") else sp["model"] + (f'-{sp["seed"]}' if sp.get("seed") else "")
+    base = os.path.join(sp["root"], f"{slug}-{kind}-{END:g}s")
     dec = lambda b: cv2.imdecode(np.frombuffer(b, np.uint8), 1)
     if a.cmd == "plan":
         import cuts
@@ -1382,27 +1430,46 @@ def main():
         return print("look at", out)
     fps, sub, size = (15, 1, (540, 960)) if a.cmd == "draft" else (FPS, 3, None)
     out = a.out or base + ("-draft.mp4" if a.cmd == "draft" else ".mp4")
-    wav = base + ".wav"
+    stem, ext = os.path.splitext(out)
+    part, wav = stem + ".part" + (ext or ".mp4"), stem + ".part.wav"      # the film gets its name when it is whole and checked: a stopped run leaves an earlier one alone
     credit = mix(sp, wav)
     total = int(END * fps)
     rate = int(max(5000, 45 * 8000 / END))         # up to 70 s the file stays under the 50 MB a chat bot may send
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "mjpeg", "-framerate", str(fps), "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "23", "-maxrate", f"{rate}k", "-bufsize", f"{2 * rate}k", "-preset",
-                           "veryfast" if a.cmd == "draft" else "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "224k", "-shortest", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
-    import time
-    t0 = time.time()
-    with pool(n, *brief) as P:
-        for i, x in enumerate(P.imap(job, [(k / fps, sub, size) for k in range(total)], 2)):
-            ff.stdin.write(x)
-            if i % (total // 10) == total // 10 - 1:
-                print(f"{(i + 1) * 100 // total} %  {time.time() - t0:.0f} s", flush=True)
-    ff.stdin.close()
-    if ff.wait():
-        die("ffmpeg failed while writing the film")
-    os.remove(wav)
+                           "veryfast" if a.cmd == "draft" else "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "224k", "-shortest", "-movflags", "+faststart", part], stdin=subprocess.PIPE)
+    t0 = said = time.time()
+    first = 0
+    try:
+        with pool(n, *brief) as P:
+            for i, x in enumerate(P.map(job, [(k / fps, sub, size) for k in range(total)], chunksize=2), 1):
+                ff.stdin.write(x)
+                now = time.time()
+                first = first or now           # the start of the workers does not count
+                if i == max(12, 3 * n) or i % (total // 10) == 0 or now - said > 60:
+                    said = now
+                    left = (now - first) / i * (total - i)
+                    print(f"{i * 100 // total} %  {now - t0:.0f} s, about {left / 60:.0f} min to go" if left > 90 else f"{i * 100 // total} %  {now - t0:.0f} s, about {left:.0f} s to go", flush=True)
+        ff.stdin.close()
+        if ff.wait():
+            die("ffmpeg failed while writing the film")
+        ok = check(part)
+    except BaseException as e:
+        ff.kill()
+        ff.wait()
+        if os.path.isfile(part):
+            os.remove(part)
+        if isinstance(e, BrokenPipeError):
+            die("ffmpeg stopped while writing the film: is the disk full?")
+        raise
+    finally:
+        os.remove(wav)
+    if not ok:
+        out = stem + "-failed" + (ext or ".mp4")
+    os.replace(part, out)
     if credit:
         print("credit for the caption:", credit)
     print(f"{out}  {os.path.getsize(out) / 1e6:.0f} MB")
-    sys.exit(0 if check(out) else 1)
+    sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":

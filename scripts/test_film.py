@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 import cv2
 import numpy as np
@@ -29,7 +30,7 @@ def bottle(path, w=1080, h=1920):
     cv2.imwrite(path, im)
 
 
-with tempfile.TemporaryDirectory() as d:
+def main(d):
     spec = os.path.join(d, "film.json")
     base = dict(brand="TESTBRAND", word="hold", line="one line", notes=["one", "two", "three"], product=[{"src": "p.png"}])
 
@@ -103,7 +104,32 @@ with tempfile.TemporaryDirectory() as d:
     assert abs(film.loudness(out) + 14.5) < 1.5
     # bad input stops with a sentence, not a traceback
     write(brand="日本")
-    assert "no glyph" in run("prep", spec, ok=False)
+    assert 'set "font" in film.json' in run("prep", spec, ok=False)
+    write(brand="سلام")
+    assert "right to left" in run("prep", spec, ok=False)
     write(product=[{"src": "gone.mp4"}])
     assert "no such file" in run("prep", spec, ok=False)
-print("PASS")
+    # a killed worker ends the job with a sentence, and a stopped render leaves the earlier film alone
+    write(product=boxed, length=8, model="studio")
+    try:
+        with film.pool(2, spec, None) as P:
+            list(P.map(os._exit, [1]))
+        raise AssertionError("a dead worker went unnoticed")
+    except SystemExit as e:
+        assert "--workers 1" in str(e)
+    keep = os.path.join(d, "keep.mp4")
+    with open(keep, "wb") as f:
+        f.write(b"the good film")
+    p = subprocess.Popen([sys.executable, FILM, "draft", spec, "--workers", "2", "--out", keep], stdout=subprocess.PIPE, text=True)
+    p.stdout.readline()             # the first word on its progress: it is rendering
+    p.kill()
+    p.wait()
+    with open(keep, "rb") as f:
+        assert f.read() == b"the good film", "a stopped render destroyed the earlier film"
+    time.sleep(3)                   # its ffmpeg lets go of the unfinished file
+
+
+if __name__ == "__main__":          # the workers import this file
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        main(d)
+    print("PASS")
