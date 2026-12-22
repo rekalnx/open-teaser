@@ -33,7 +33,7 @@ Run `scripts/qa.py <video>` on the draft and on the final (it reads the cuts fro
 - [ ] All text inside the safe zone; nothing under the app UI band.
 - [ ] No text crossed by lines or covered by art.
 - [ ] Every shot enters moving and settles; no element pops in late or jumps at a cut.
-- [ ] Nothing floats, breathes or pulses; landed titles are still.
+- [ ] Pictures do not breathe or pulse; landed titles are still. Flat type cards drift slowly, by design.
 - [ ] End card: name, date or CTA, nothing else; arrives on a cut, not a fade.
 - [ ] Logo is the brand's file, or the name is set in type (never a redrawn logo).
 - [ ] No invented date, price, spec or claim.

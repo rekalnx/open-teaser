@@ -42,13 +42,14 @@ Every film holds back, then opens. This is what separates a brand film from a sl
 - **What some products need:**
   - *Wide (a car, a shoe lying down, a keyboard):* no upright picture of its set holds it whole. Whole views then stand on a coloured ground, close ones use the footage. This needs a clean outline, so ask for one side view on a plain background, or a photo with a transparent ground.
   - *A photo with a transparent ground (PNG):* use it as it is, without `box`. The engine trims it, gives it a grey sweep and takes the outline from the transparency.
-  - *A phone, a laptop, an app:* a dark or white screen says nothing. Ask for a screen recording and give it as `screen` on a clip where the phone stands still or only drifts. The person's real interface only, never a made-up one.
-  - *A black product:* ask for light behind it or along its edge. In a dark room it is good before the lift and a hole in the film after it; the plan takes the lighter clips there.
+  - *A phone, a laptop, an app:* a dark or white screen says nothing. Ask for a screen recording and give it as `screen` on a clip where the phone stands still or only drifts. The person's real interface only, never a made-up one, and never to hide another maker's label or logo: for that, choose another clip.
+  - *A black product:* ask for a light ground or a light behind it. In a dark room only its rim shows, which on a phone is a black screen; the plan leaves such a clip out when there is a lighter one, and opens on the product as a dark shape before a glowing wall.
   - *A product that turns:* the outline follows it only while the same side is visible; `prep` says for how long. List the file a second time with a later `from` and its own `box` for the other side.
   - *Glass, or white on white:* the automatic outline often takes a bite out of it. Draw `outline` by hand with 12 to 16 points round the whole shape.
 - **How to send clips to a chat bot**: as a file (not as a chat video, which gets squeezed), each under 20 MB, the most a Telegram bot can receive. 8 to 10 seconds at 1080p is enough, only 8 are used. A bigger clip: trim it on the phone, or copy it to a folder on the computer and send the path.
 - iPhone clips: HDR video off in the camera settings, or the colours come out paler (`prep` says so).
-- Missing material: free stock footage (Pexels, Pixabay) is fine for textures and air. Ask before downloading. Never pass off another company's product as the person's.
+- Missing material: free stock footage (Pexels, Pixabay) is fine for textures and air. Ask before downloading. Never pass off another company's product as the person's, and look for foreign names in the person's own clips too: a label on the bottle behind, a logo on a sleeve.
+- Something short happens in a clip (a drop, a spark)? `prep.jpg` shows eight pictures per clip, too few to find it. Make a dense sheet: `ffmpeg -i clip.mp4 -vf "fps=8,scale=180:-1,tile=10x8" -frames:v 1 dense.jpg`; every picture is 0.125 s.
 
 ## film.json
 
@@ -71,9 +72,10 @@ Put it beside the clips; paths are relative to it.
 | `tempo` | optional: another pattern of shot lengths, from `list tempos` |
 | `cut` | your own shot list, a file written by `plan` and changed by hand |
 | `word` | one verb or mood, up to 8 letters, lower case |
-| `line` | 3-5 words; opens `editorial` |
-| `notes` | three short words, one per texture (two to five in a planned film, with as many textures) |
-| `note_label` | the small caption over each word: NOTE, LAYER, PART, STEP |
+| `line` | 3-5 words; opens `editorial`. In a planned film it stands over the name when there is no `date`, or where the style has a place for it; `plan` says when it has none |
+| `notes` | three short words, one per texture. In a planned film two to five, with as many textures, or `[]` when the person gave none: do not invent any. Films under 10 s show none |
+| `note_label` | the small caption over each word: NOTE, LAYER, PART, STEP. Left out, only the number stands there: 01, 02 |
+| `kind` | what the product is, for a small line under the name. A planned film does not always have a place for it; `plan` says so and prints the entry that adds it |
 | `accent` | the product's own colour, read off the footage; `editorial` keeps only this colour. Leave out for pure black and white |
 | `from` | second to start at; 8 s are used |
 | `box` | the product alone, `[left, top, right, bottom]` in percent of the frame, tight to its edges |
@@ -81,22 +83,24 @@ Put it beside the clips; paths are relative to it.
 | `outline` | optional: `false` to switch the outline off, or `[[x, y], ...]` in percent to draw it by hand |
 | `screen` | optional, on a product clip with a display: `{"src": "app.mp4", "quad": [[34.6, 33.5], [65.6, 33.5], [65.6, 71.8], [34.6, 71.8]]}`. The recording or picture to show, and the four corners of the display in percent of the frame, from top left clockwise. Give the corners the display would have if they were not rounded |
 | `moment` | optional, on a product or texture clip: the second something happens in it, counted from `from` as `prep.jpg` prints it (eight pictures per clip, and `prep` names the second with the most movement). Look before you believe it: a camera shake is movement too. For a texture, put what comes of it (the skin after the drop, the filled glass) as the next texture, and `focus` on the place where it happens |
+| `after` | optional, `true` on a clip or photo that shows the product afterwards: open, lit, poured, worn. A planned film shows it from the lift on and never before |
 | `focus`, `zoom` | textures and air: crop centre in percent, and crop size |
 | `cool`, `exposure` | textures and air: `"cool": true` takes out warmth and half the colour. Any clip: `exposure` brightens or darkens it (1 = as measured) |
 | `font`, `label_font` | a bank name (`list fonts`), or a `.ttf` beside the brief for other alphabets or the brand's own face (check its licence) |
-| `music` | `"auto"`, a track from `list music`, or `{"src": "track.mp3", "lift": 62.5, "credit": "..."}` where `lift` is the second the track opens up; left out, it is measured. With `bpm` the cuts and the name fall on its beat |
+| `music` | `"auto"`, a track from `list music`, or `{"src": "track.mp3", "lift": 62.5, "credit": "..."}` where `lift` is the second the track opens up, 1.5 or later; left out, it is measured. The track needs as many seconds before its lift as the film has, and 15 after it; a passage comes back when it is shorter than the film. Only its first eight minutes are read. With `bpm` the cuts and the name fall on its beat |
 
 ## Steps
 
 1. Write `film.json` without boxes, then `python3 film.py prep film.json`. It writes `prep.jpg`: every clip with a 10 % grid.
-2. **Look at `prep.jpg`**, read each product's box off the grid, add the boxes, run `prep` again. The outline now shows bright on a dark frame. `prep-outline.jpg` shows each product alone and large: **look at that too**. The line must hug the product: no missing cap, no piece of wall. The edge light follows this line, so a mistake here is drawn in light. If not: tighten the box, add `stand`, draw `outline`, or set it to `false`.
-3. `python3 film.py plan film.json --model noir --length 47` prints the shot list and writes `cut.json`. Keep it, or change it (`references/cuts.md`) and add `"cut": "cut.json"` to the brief. Skip this step for a fixed film.
+2. **Look at `prep.jpg`**, read each product's box off the grid, add the boxes, run `prep` again. The outline now shows bright on a dark frame. `prep-outline.jpg` shows each product alone and large: **look at that too**. The line must hug the product: no missing cap, no piece of wall. "Found" means only that there is a line, not that it is right. The edge light follows it, so a mistake here is drawn in light. If not: tighten the box, add `stand`, draw `outline` (12 to 16 points; the engine lays a curve through them and keeps sharp corners; a lid that leans on the jar goes inside the same line), or set it to `false`. `prep` names the clips that have no outline.
+   It also prints how large each clip stays sharp (`sharp up to size 930`: the `size` of a shot, in px on the finished film). `plan` marks the long shots that go far over it: choose another clip, a smaller `size`, or ask for a closer photo.
+3. `python3 film.py plan film.json --model noir --length 47` prints the shot list and writes `cut.json` (one that was there is kept as `cut.old-1.json`; `--out other.json` for a second version). Keep it, or change it (`references/cuts.md`) and add `"cut": "cut.json"` to the brief. Skip this step for a fixed film.
 4. `python3 film.py stills film.json` makes one sheet with a frame per shot (about a minute). **Look at every frame**: product whole and lit, words readable and not cut by the product, no other brand, no frame that says nothing. Fix the brief and repeat. `stills film.json 9.5 26.8` shows chosen seconds.
 5. `python3 film.py draft film.json`: the whole film at half size with sound, for the person to approve. **Start `draft`, `final` and `test_film.py` in the background with a notice when they end**, and look in now and then: after the first frames they print how long they will take, then a line at least once a minute.
-6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness, holes in the sound). All must say PASS; a film that fails them is called `...-failed.mp4`. The film gets its name, `brand-style-length.mp4`, only when it is whole: a stopped run leaves an earlier film as it was. A WARN about a dark second after the lift names the second and the shot: put another clip there, or aim at an edge with light on it (`"at": [0.95, 0.08]`).
+6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness, holes in the sound). All must say PASS; a film that fails them is called `...-failed.mp4`. The film gets its name, `brand-style-length.mp4` (with a cut saved under another name than `cut.json`: `brand-thatname-length.mp4`), only when it is whole: a stopped run leaves an earlier film as it was. A WARN about a dark second after the lift names the second and the shot: put another clip there, or aim at an edge with light on it (`"at": [0.95, 0.08]`).
 7. Deliver the file with the caption credit it prints. All bundled tracks are CC BY: **the credit is required**, exactly as printed. Up to 70 s the file stays under 50 MB, the most a Telegram bot may send; a longer film needs a link or a smaller copy.
 
-`--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1 (with 3 workers about 5), and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number that fits the free memory, `--workers 1` is the safest. `scripts/qa.py` is for the composer's films, not for these.
+`--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1 (with 3 workers about 5); 10 s with 4 workers took 6 and 2 minutes, and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number that fits the free memory, `--workers 1` is the safest. `scripts/qa.py` is for the composer's films, not for these.
 
 ## What keeps it good
 

@@ -31,14 +31,14 @@ A shot that serves none of the three goes out, however good it looks.
 ## The file
 
 ```json
-{"length": 47, "lift": 13.5, "name": 42.2, "music": "red-machine", "look": "bleach", "pulse": 0.02, "glow": 0.09,
+{"length": 47, "lift": 12.48, "name": 41.28, "music": "red-machine", "look": "bleach", "pulse": 0.02, "glow": 0.09,
  "font": "tight", "label_font": "mono",
  "shots": [
   {"t": 0, "shot": "product", "clip": "near", "size": [1550, 1400], "at": ["top", "shoulder"], "light": "whisper", "move": "drift"},
   {"t": 2.4, "shot": "material", "clip": 0, "level": "low", "move": "rush", "speed": "ramp-up"},
-  {"t": 13.5, "shot": "product", "clip": "lead", "size": [820, 700], "light": "dawn", "hit": true,
+  {"t": 12.48, "shot": "product", "clip": "lead", "size": [820, 700], "light": "dawn", "hit": true,
    "type": [{"text": "$word", "style": "rise", "place": "behind", "size": 250, "in": 0.3, "out": "cut"}]},
-  {"t": 38.7, "shot": "product", "clip": "lead", "size": [1700, 500], "at": ["top", "heart"], "move": "pull", "land": 3.4, "light": "sun",
+  {"t": 37.8, "shot": "product", "clip": "lead", "size": [1700, 500], "at": ["top", "heart"], "move": "pull", "land": 3.4, "light": "sun",
    "type": [{"text": "$brand", "label": "$date", "style": "track", "place": "behind", "size": 322, "in": 3.5}]}
  ]}
 ```
@@ -61,20 +61,22 @@ A shot that serves none of the three goes out, however good it looks.
 | `shot` | what kind; `list shots` says what each takes |
 | `clip` | product shots: a number from 0, or `"lead"`, `"near"`, `"wide"`. `material`: the number of a texture; a number past your last texture gives a macro of the product |
 | `from` | second inside the clip where the shot starts (0 to 8); `prep.jpg` shows eight moments of every clip. Use it to take two different shots from one clip |
-| `size` | product shots: height of the product on screen in px, from and to, 150 to 2600. 1500 is a macro, 1000 close, 650 the whole, 480 far |
+| `size` | product shots: height of the product on screen in px, from and to, 150 to 2600. 1500 is a macro, 1000 close, 650 the whole, 480 far. A slender product is drawn up to a third larger than the number, so that it does not look lost |
 | `zoom` | `material`: enlargement from and to; 1 fills the frame |
-| `at` on a `material` | `[x, y]` from 0 to 1 of its own picture, or two to travel between. With `zoom` 1.5 a second look at the same clip becomes another picture |
+| `at` on a `material` | `[x, y]` from 0 to 1 of the whole picture as it was sent, or two to travel between. It replaces the `focus` of the brief. With `zoom` 1.5 a second look at the same clip becomes another picture |
 | `level` | `material`: `"low"` before the lift, `"full"` (normal) after it |
 | `y` | px from the top (of 1920) where the `at` point sits; about 1000 is the middle, more leaves room for a word above |
 | `at` | the point of the product in the middle of the screen, one or two to travel between (`list points`, or `[x, y]` from 0 to 1 inside its box). The box is read once: if the product travels through the clip, choose `from` near the moment you framed |
 | `light`, `side` | `list lights`; the side it comes from |
-| `move`, `speed`, `slide`, `sway` | camera curve, clip speed, px of sideways travel, px of hand-held drift |
+| `move`, `speed`, `slide`, `sway` | camera curve (`list moves`), clip speed (`list speeds`), px of sideways travel, px of hand-held drift |
 | `in`, `in_time`, `center` | how it arrives (`list cuts`), and in how many seconds; for `iris` the point it opens from, `[x, y]` from 0 to 1 of the screen |
 | `land`, `dust` | for `pull`: seconds until the camera stands; specks in the light, 0 to 1 |
 | `focus`, `turn`, `hit` | seconds to come sharp; `[from, to]` degrees of roll; a low sound on its first frame |
-| `sound` | `{"src": "cap.wav", "at": 0.2, "level": 0.3}`: a sound the picture asks for (a cap, a pour, a drop on glass), `at` seconds into the shot, `level` against the music there. A file beside the brief or a name from `bank/sfx`. At most three in a film |
+| `sound` | `{"src": "cap.wav", "at": 0.2, "level": 0.6}`: a sound the picture asks for (a cap, a pour, a drop on glass), `at` seconds into the shot, `level` against the music there (0.3 is under it, 0.6 is heard, 1 is in front). It plays to its own end, also past the shot: trim the file when it is long. A file beside the brief or a name from `bank/sfx`. At most three in a film |
 | `parts`, `base`, `picture`, `fill` | shots inside shots, for `worlds`, `split`, `grid`, `reel`, `panels`, `inset`, `page`, `card` |
-| `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `above`, `label`. `"y": "auto"` finds the calmest, darkest band of the picture; `"place": "behind"` stands the word on the product's top edge, `above` lifts it off that edge by so many px (letters with a tail, g p y, are lifted by themselves) |
+| `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `above`, `label`. `"y": "auto"` finds the calmest band of the picture that the word reads on (look at the still: calm can also be a lid or a label); `"place": "behind"` stands the word on the product's top edge and holds the clip still for that shot (light and camera go on), so not on the shot where something happens; `above` lifts it off that edge by so many px (letters with a tail, g p y, are lifted by themselves) |
+
+A `label` is a caption, about 30 px high: fine for NOTE 01, too small for a date people must remember. Give that one its own entry: `{"text": "$date", "style": "track", "size": 100, "y": 1600, "in": 2.4}`.
 
 In `type`, `x` is the middle of the word and `y` its base line, in px on 1080 x 1920; `in` and `out` are seconds from the start of the shot. `"out": "cut"` lets the word go in the last 0.35 s before the cut; without `out` it stays on the cut itself. Words are light on pictures and dark on light grounds; for a word in colour use a `card` or `stage` with `"ground": "accent"`.
 
@@ -114,7 +116,9 @@ Lively is contrast, not speed. We measured ten brand teasers frame by frame: in 
 - Before the lift: `whisper`, `strip`, `scan`, `silhouette`, `eclipse`, `moon`, `candle`. The edge of the product stays visible: dark is not black.
 - At the lift: `dawn`, or the style's own bright light. This is the biggest change of light in the film; nothing before it may be as bright.
 - After it: two or three lights in turn, not eight. Repeating one (always the blinds on the wide shot) makes a place out of it.
-- `leaves`, `window`, `blinds` and `water` bring a world without showing it. `gels` belong to the night.
+- A `material` is lit more flatly than a product: the same light gives it another colour, and `level: low` alone is warm. Between two cold shots give it a cold `light` too, and look.
+- **A product that makes its own light** (a candle, a lamp, a screen): the light in the picture is part of it. Keep our light low and even round it (`moon`, `dusk`, `whisper`), and do not raise `exposure`: that washes out what is round the flame before the flame gets brighter.
+- `leaves`, `window`, `blinds` and `water` bring a world without showing it. `gels` belong to the night. Keep the patterned ones off faces.
 - The name shot gets the light people should remember the product in.
 
 ## Joining shots
@@ -133,8 +137,9 @@ At most three kinds in one film, and never two visible joins in a row.
 
 ## Words
 
-- One word on screen at a time, up to three words in it (`$line` is longer: set it as the `label` above the name). A word needs its entrance, then half a second whole, then a quarter to leave: about 1 s with `stamp`, 1.1 with `halves` or `type`, 1.4 to 1.6 with `rise`, `track`, `wipe` and `settle` (measured). The director never goes below that. When the film is too short for all words it says which ones it left out: tell the person, and offer a longer film or a style with `stamp`. Two words that must both be there can be one note.
-- Words live in the picture: behind the product, on its edge, in the calmest band. A caption in the middle of everything is a slide.
+- Keep words between about 300 and 1590 px from the top: above and below, the buttons and captions of the apps lie over the film.
+- One word on screen at a time, up to three short words in it. The `$line` is longer: it goes over the name as its `label`, or alone on a calm shot of 2.5 s or more (`"style": "track", "size": 64`); `plan` says so when a cut has no place for it. A word needs its entrance, then half a second whole, then a quarter to leave: about 1 s with `stamp`, 1.1 with `halves` or `type`, 1.4 to 1.6 with `rise`, `track`, `wipe` and `settle` (measured). The director never goes below that. When the film is too short for all words it says which ones it left out: tell the person, and offer a longer film or a style with `stamp`. Two words that must both be there can be one note.
+- Words live in the picture: behind the product, on its edge, in the calmest band. A caption in the middle of everything is a slide. On a bright, warm wall a word behind the product turns weak: leave out `place` and it stands in front, clean.
 - One entrance for all the words of a film, another one only for the name.
 - `ghost`, `side`, `count` and `line` are second voices; use one of them, small or once.
 - Drawn lines (`rule`, `ring`, `box`, `corners`, `ticks`) must point at something.
@@ -169,8 +174,9 @@ A film of light passing over a thing that stands still is pretty and forgettable
 |---|---|
 | **What happens opens the film's light** | the clip with the `moment` just before the lift, `from` = moment minus 0.7 of the shot's length, `iris` at the lift from the place where it happens, then its result in full light, then the product. The director does this when a clip has a `moment` |
 | **One framing, other rooms** | three or more product clips, the same `size` ([1000, 1060]), `at`, `y`, `light` and `side`, only `clip` changes, each half a beat to a beat, then a hold of two seconds. The product stands still and its world jumps. Never with fewer than three clips, once per film |
-| **The word that stays** | the same word in the same place over three shots: the first with `"out": "cut"`, the others with `"in": -1.1` and no entrance to see. The picture changes, the word does not |
+| **The word that stays** | the same word in the same place over three shots: the first without `out`, the others with `"in": -1.1` and no entrance to see. The picture changes, the word does not |
 | **Two of a kind** | two `stage` shots side by side in a `split`, the same size, two grounds: two colours, or before and after |
+| **Before and after** | two states of one product (shut and open, unlit and lit, empty and full): mark every clip that shows the second one with `"after": true` in the brief. The plan keeps those out until the lift and opens on one of them. Same `size`, `at` and `y` on both sides of the lift, and only the state changes |
 | **Three fragments** | a fast film may open on three shots of half a beat each, then a hold of two seconds |
 | **Same place, other part** | a material comes back with another `at`, `zoom` 1.5 and a later `from`. If it cannot carry that (small file), show the product instead |
 

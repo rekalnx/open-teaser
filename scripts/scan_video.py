@@ -19,15 +19,18 @@ import sys
 
 
 def ff(args):
-    return subprocess.run(["ffmpeg", "-hide_banner"] + args, capture_output=True, text=True).stderr
+    return subprocess.run(["ffmpeg", "-hide_banner"] + args, capture_output=True, text=True, errors="replace").stderr
 
 
 def probe(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                          "stream=width,height:format=duration", "-of", "default=nw=1", path],
-                         capture_output=True, text=True).stdout
+                          "stream=width,height:stream_side_data=rotation:format=duration", "-of", "default=nw=1", path],
+                         capture_output=True, text=True, errors="replace").stdout
     d = dict(l.split("=", 1) for l in out.split() if "=" in l)
-    return int(d.get("width", 0)), int(d.get("height", 0)), float(d.get("duration", 0))
+    w, h = int(d.get("width", 0)), int(d.get("height", 0))
+    if float(d.get("rotation", 0)) % 180:  # a phone stores an upright film lying down, with a turn flag
+        w, h = h, w
+    return w, h, float(d["duration"]) if d.get("duration", "N/A") != "N/A" else None  # None: a recording that does not say
 
 
 def main():
@@ -39,19 +42,22 @@ def main():
     out = a[1] if len(a) > 1 and not a[1].startswith("-") else os.path.dirname(os.path.abspath(src))
     step = float(a[a.index("--step") + 1]) if "--step" in a else 1.0
     w, h, dur = probe(src)
-    if not dur:
-        sys.exit("cannot read %s" % src)
-    print("%s  %dx%d  %.1f s  (%s)" % (os.path.basename(src), w, h, dur, "vertical" if h > w else "horizontal"))
-
-    log = ff(["-i", src, "-vf", "scale=160:-2,select='gt(scene,0.3)',showinfo", "-f", "null", "-"])
-    cuts = [float(x) for x in re.findall(r"pts_time:([0-9.]+)", log)]
-    print("shot changes: %s" % (", ".join("%.2f" % c for c in cuts) or "none (one continuous shot)"))
+    if not w or dur == 0:
+        sys.exit("no picture in %s" % src)
 
     # per-frame stats at 4 fps: brightness, motion (YDIF), sharpness (edge-detected brightness)
     vf = "fps=4,scale=320:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG,metadata=print:key=lavfi.signalstats.YDIF"
     st = ff(["-i", src, "-vf", vf, "-f", "null", "-"])
     yavg = [float(x) for x in re.findall(r"YAVG=([0-9.]+)", st)]
     ydif = [float(x) for x in re.findall(r"YDIF=([0-9.]+)", st)]
+    dur = dur or len(yavg) / 4
+    if not dur:
+        sys.exit("cannot read %s" % src)
+    print("%s  %dx%d  %.1f s  (%s)" % (os.path.basename(src), w, h, dur, "vertical" if h > w else "horizontal"))
+    log = ff(["-i", src, "-vf", "scale=160:-2,select='gt(scene,0.3)',showinfo", "-f", "null", "-"])
+    cuts = [float(x) for x in re.findall(r"pts_time:([0-9.]+)", log)]
+    print("shot changes: %s" % (", ".join("%.2f" % c for c in cuts) or "none (one continuous shot)"))
+
     ed = ff(["-i", src, "-vf", "fps=4,scale=320:-2,edgedetect=low=0.08:high=0.2,signalstats,metadata=print:key=lavfi.signalstats.YAVG",
              "-f", "null", "-"])
     edge = [float(x) for x in re.findall(r"YAVG=([0-9.]+)", ed)]
@@ -72,9 +78,9 @@ def main():
     rows = (frames + cols - 1) // cols
     sheet = os.path.join(out, os.path.splitext(os.path.basename(src))[0] + "-sheet.jpg")
     font = "drawtext=text='%{pts\\:hms}':x=6:y=6:fontsize=22:fontcolor=yellow:box=1:boxcolor=black@0.6"
-    r = ff(["-y", "-i", src, "-vf", "fps=%f,scale=240:-2,%s,tile=%dx%d" % (frames / dur, font, cols, rows), "-frames:v", "1", sheet])
+    r = ff(["-y", "-i", src, "-vf", "fps=%f,scale=240:-2,%s,tile=%dx%d" % (frames / dur, font, cols, rows), "-frames:v", "1", "-update", "1", sheet])
     if not os.path.exists(sheet):  # drawtext needs a font config; fall back to an unlabelled sheet
-        ff(["-y", "-i", src, "-vf", "fps=%f,scale=240:-2,tile=%dx%d" % (frames / dur, cols, rows), "-frames:v", "1", sheet])
+        ff(["-y", "-i", src, "-vf", "fps=%f,scale=240:-2,tile=%dx%d" % (frames / dur, cols, rows), "-frames:v", "1", "-update", "1", sheet])
         print("sheet (unlabelled: frame k is at %.2f s x k): %s" % (dur / frames, sheet))
     else:
         print("sheet: %s" % sheet)

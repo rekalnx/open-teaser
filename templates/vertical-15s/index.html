@@ -153,6 +153,15 @@
       el("circle", { cx: 450, cy: 450, r, fill: "none", stroke: i === 4 ? ACC : INK, "stroke-opacity": i === 4 ? 1 : (0.15 + i * 0.07).toFixed(2), "stroke-width": i === 4 ? 3 : 1.5, "stroke-dasharray": `${(2 * Math.PI * r * 0.72).toFixed(1)} 9999`, transform: `rotate(${i * 23} 450 450)` }, arcs);
     }
 
+    document.querySelectorAll("[data-var-text]").forEach((e) => { const t = v[e.dataset.varText]; if (t != null) e.textContent = t; });
+    // shrink a text until it fits its box on one line (again once the fonts are in): names are longer than BRAND
+    const fitAll = () => document.querySelectorAll("[data-var-text]").forEach((e) => {
+      e.style.whiteSpace = "nowrap"; e.style.fontSize = "";
+      let px = parseFloat(getComputedStyle(e).fontSize);
+      while (e.scrollWidth > e.clientWidth && px > 24) { px -= 2; e.style.fontSize = px + "px"; } });
+    fitAll();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
+
     const tl = gsap.timeline({ paused: true });
 
     // HOOK — ring draws (linear: progress), words pop 0.27 s apart, newest in accent for 0.33 s (measured, Figma).

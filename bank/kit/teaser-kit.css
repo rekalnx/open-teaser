@@ -11,9 +11,8 @@ html, body { overflow: hidden; background: var(--tk-ground, #050506); }
 .cam { background: var(--tk-ground, #050506); overflow: hidden; }
 .plate { position: absolute; left: 50%; top: 50%; width: calc(var(--tk-w) * 1px); height: calc(var(--tk-h) * 1px);
   margin-left: calc(var(--tk-w) * -0.5px); margin-top: calc(var(--tk-h) * -0.5px); object-fit: cover; transform-origin: 50% 50%; }
-.plate.cover-34 { width: calc(var(--tk-h) * 0.75px); margin-left: calc(var(--tk-h) * -0.375px); }
-.layer { position: absolute; inset: 0; }
-.solid { position: absolute; inset: 0; }
+.solid { position: absolute; inset: -20px 0; }  /* a card floats 16 px up and down: its colour must reach past the frame */
+.shot:has(.solid), .shot:has(.solid) > .cam { overflow: visible; }
 
 /* Text. Boxes are placed by the composer inside the safe zone; .tk-line never wraps. */
 .tk-text { position: absolute; text-align: center; white-space: nowrap; line-height: 1; }
@@ -22,23 +21,18 @@ html, body { overflow: hidden; background: var(--tk-ground, #050506); }
 .tk-shadow { text-shadow: 0 2px 24px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.5); }
 /* the display face; the composer redefines this class with the style's font so the compiler bundles it */
 .tk-display { font-family: Inter, sans-serif; font-weight: 900; }
-.tk-fill { -webkit-background-clip: text; background-clip: text; color: transparent; }
-.tk-outline { color: transparent; -webkit-text-stroke: 2px currentColor; }
 
 /* Overlays (not clips: always present, animated by the timeline). */
 .tk-ov { position: absolute; inset: 0; pointer-events: none; }
 #tk-flash { background: #fff; opacity: 0; mix-blend-mode: screen; }
 #tk-black { background: #000; opacity: 0; }
-#tk-leak { opacity: 0; mix-blend-mode: screen; }
 #tk-streak { opacity: 0; mix-blend-mode: screen; }
-#tk-burn { opacity: 0; mix-blend-mode: screen; }
 #tk-grade { mix-blend-mode: soft-light; opacity: 0; }
 #tk-grain { inset: -64px; mix-blend-mode: overlay; opacity: 0.12; background-size: 256px 256px; }
 #tk-vignette { background: radial-gradient(ellipse 85% 70% at 50% 48%, transparent 55%, rgba(0,0,0,0.55) 100%); }
 #tk-scan { opacity: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.28) 0 2px, transparent 2px 5px); mix-blend-mode: multiply; }
 .tk-bar { position: absolute; left: 0; right: 0; height: 0; background: #000; }
 #tk-bar-t { top: 0; } #tk-bar-b { bottom: 0; }
-.tk-bokeh { position: absolute; border-radius: 50%; mix-blend-mode: screen; filter: blur(6px); opacity: 0; }
 .tk-edge { position: absolute; background: #fff; mix-blend-mode: screen; opacity: 0; filter: blur(2px); }
 .shot.vshot, .vshot .cam { background: transparent; }
 .vshot video.plate { position: absolute; }

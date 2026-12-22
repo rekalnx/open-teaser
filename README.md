@@ -16,6 +16,7 @@ scripts/film.py             film engine: prep, list, show, plan, stills, draft, 
 scripts/director.py         writes a shot list from a style, a length and a track
 scripts/cuts.py             what a shot list can say: lights, moves, shots, joins, type, looks
 scripts/test_film.py        its self-check, about two minutes
+scripts/test_build.py       the composer's self-check, about a minute
 scripts/build.py            composer: style + pack + copy + music -> HyperFrames project
 bank/                       edit styles, engine kit, music, sound effects, the film engine's 15 styles, 34 tracks and 7 typefaces
 templates/product-20s/      a 20 s 9:16 teaser built from an asset pack (fictional speaker, music included)

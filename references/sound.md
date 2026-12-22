@@ -21,7 +21,8 @@ A teaser is half sound. What was measured in the brand teasers (from level and s
 ## Where the sound comes from (in this order)
 
 1. **The person's track**, one they have the rights to.
-2. **A CC0 or CC BY track from Openverse** (no account):
+2. **A track of the bank**: `bank/music`, 15 tracks with their beats or strokes measured, sound effects in `bank/sfx`. Works offline. The composer picks one by itself; for a page made by hand, copy one. Its credit stands in `bank/music/CREDITS.md` and goes into the caption.
+3. **A CC0 or CC BY track from Openverse** (no account):
    ```bash
    python3 ${HERMES_SKILL_DIR}/scripts/music.py search "dark minimal pulse"
    python3 ${HERMES_SKILL_DIR}/scripts/music.py get <id> --out assets/audio/music.m4a --length <end-card cut minus 0.32>
@@ -33,8 +34,8 @@ A teaser is half sound. What was measured in the brand teasers (from level and s
    python3 -c "import json;b=[x['time'] for x in json.load(open('beats/assets/audio/music.m4a.json'))['beats']];print([min(b,key=lambda t:abs(t-c)) for c in (3.31,5.01,6.71,9.39,11.73,13.86,17.32)])"
    ```
    Then move each shot's `data-start`/`data-duration`, its tweens and the sound effects by the same shift. Keep the end card at 85-90% of the length.
-3. **The product template's own track** ("78 PULSE", CC BY 4.0, credit in its `CREDITS.md`). It is cut to 17.0 s, with the beat list in `structure.md` sheet E.
-4. **Synthesized placeholders** (`scripts/sfx.py`, below), only when nothing else is reachable. Say so in the delivery note.
+4. **The product template's own track** ("78 PULSE", CC BY 4.0, credit in its `CREDITS.md`). It is cut to 17.0 s, with the beat list in `structure.md` sheet E.
+5. **Synthesized placeholders** (`scripts/sfx.py`, below), only when nothing else is reachable. Say so in the delivery note.
 
 Sound effects come from the library bundled with HyperFrames (Pixabay Content License, no attribution needed). It works offline:
 

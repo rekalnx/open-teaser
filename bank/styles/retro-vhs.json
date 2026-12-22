@@ -25,8 +25,7 @@
   "ink": "#FFF4E8",
   "accent": "#1C22CF",
   "grain": 0.22,
-  "vignette": 1,
-  "leak": "#FF6A2B",
+  "vignette": 1,
   "grade": {
    "tint": "repeating-linear-gradient(0deg, #000000 0px, #000000 3px, #FF6A5A 3px, #FF6A5A 9px)",
    "level": 0.55,
@@ -354,7 +353,6 @@
     }
    ],
    "fx": [
-    "leak@0.2",
     "strobe@0.8"
    ]
   }

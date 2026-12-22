@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 import unicodedata
+from copy import deepcopy
 
 try:
     import cv2
@@ -95,13 +96,25 @@ def read_spec(path, model=None, length=None, seed=None):
         sp.pop("cut", None)
     sp.update({k: v for k, v in (("length", length), ("seed", seed)) if v is not None})
     sp["model"] = model or sp.get("model", "rhythm")
-    sp["length"] = float(sp.get("length", 30))
+    try:
+        sp["length"] = float(sp.get("length", 30))
+    except (TypeError, ValueError):
+        die(f'length is a number of seconds, like 24, not {sp["length"]!r}')
+    for k in {"brand", "word", "line", "date", "kind", "note_label", "folio"} & set(sp):          # "date": 2026 is a date too
+        sp[k] = "" if sp[k] is None else str(sp[k])
+    for k in ("product", "textures"):               # one clip without its list, or a plain file name, is just as clear
+        v = sp.get(k) or []
+        sp[k] = [x if isinstance(x, dict) else {"src": x} for x in (v if isinstance(v, list) else [v])]
+    if sp.get("air") and not isinstance(sp["air"], dict):
+        sp["air"] = {"src": sp["air"]}
     for k, v in sp.items():         # an accent stored as a letter of its own would be drawn beside its letter
         if isinstance(v, str) and k != "root":
             sp[k] = unicodedata.normalize("NFC", v)
     if not 6 <= sp["length"] <= 180:
         die("length must be 6 to 180 seconds")
     if isinstance(sp.get("cut"), str):
+        name = os.path.splitext(os.path.basename(sp["cut"]))[0]
+        sp["cut_name"] = name if name != "cut" else ""          # two cuts of one length are two files
         try:
             sp["cut"] = json.load(open(os.path.join(sp["root"], sp["cut"]), encoding="utf-8"))
         except (OSError, ValueError) as e:
@@ -116,13 +129,19 @@ def read_spec(path, model=None, length=None, seed=None):
         if sp.get("tempo") and sp["tempo"] not in director.TEMPO:
             die(f'tempo must be one of {", ".join(director.TEMPO)}')
     for k in ("brand", "word", "line", "notes", "product"):
-        if not sp.get(k):
+        if not sp.get(k) and not (k == "notes" and style and sp.get(k) == []):
             die(f'film.json needs "{k}"')
-    if not (len(sp["notes"]) == 3 if not style else 2 <= len(sp["notes"]) <= 5):
-        die('"notes" needs exactly three short words' if not style else '"notes" needs two to five short words')
+    if not (len(sp["notes"]) == 3 if not style else len(sp["notes"]) in (0, 2, 3, 4, 5)):
+        die('"notes" needs exactly three short words' if not style else '"notes" needs two to five short words, or [] for none')
+    mu = sp.get("music", "auto")
+    if isinstance(mu, dict):
+        if not isinstance(mu.get("src"), str) or not os.path.isfile(os.path.join(sp["root"], mu["src"])):
+            die(f'music: no such file {mu.get("src")}')
+        if mu.get("lift") is not None and not (isinstance(mu["lift"], (int, float)) and mu["lift"] >= 1.5):
+            die(f'music: "lift" is {mu["lift"]}, but the film needs at least 1.5 s of the track before it. A track that is full from its first second has no lift: give the second of a later strong beat, or take another track')
     sp.setdefault("date", "")
     sp.setdefault("kind", "")
-    sp.setdefault("note_label", "NOTE")
+    sp.setdefault("note_label", "")
     sp.setdefault("folio", "N° 01")
     sp["notes"] = [unicodedata.normalize("NFC", str(n)) for n in sp["notes"]]
     main, small = sp.get("font") or style.get("font") or "serif", sp.get("label_font") or style.get("label_font")
@@ -133,6 +152,11 @@ def read_spec(path, model=None, length=None, seed=None):
     clips += [dict(c, role="texture", id=f"texture-{i+1}") for i, c in enumerate(sp.get("textures", [])[:3 if not style else 5])]
     clips += [dict(sp["air"], role="air", id="air")] if sp.get("air") else []
     for c in clips:
+        if not isinstance(c.get("src"), str):
+            die(f'{c["id"]}: a clip is {{"src": "file.mp4"}}, and its other fields beside it')
+        b = c.get("box")
+        if b and not (isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) and -1 <= v <= 101 for v in b) and b[0] < b[2] and b[1] < b[3]):
+            die(f'{c["id"]}: box is [left, top, right, bottom] in percent of the picture, not {b}')
         c["root"], c["path"] = sp["root"], os.path.join(sp["root"], c["src"])
         if not os.path.isfile(c["path"]):
             die(f'{c["id"]}: no such file {c["src"]}')
@@ -143,8 +167,13 @@ def read_spec(path, model=None, length=None, seed=None):
 
 def copy(sp):
     """every letter the film may show"""
+    def typed(s):
+        for y in s.get("type") or [] if isinstance(s, dict) else []:
+            yield from (str(y[k]) for k in ("text", "label") if isinstance(y, dict) and y.get(k) and not str(y[k]).startswith("$"))
+        for x in [*(s.get("parts") or []), *(s.get(k) for k in ("base", "picture", "fill"))] if isinstance(s, dict) else []:
+            yield from typed(x)
     txt = "".join([sp["brand"], sp["word"], sp["line"], sp["date"], sp["kind"], sp["note_label"], sp["folio"], *sp["notes"]])
-    return txt + "".join(str(y.get("text", "")) for x in (sp.get("cut") or {}).get("shots", []) for y in x.get("type", []) if not str(y.get("text", "")).startswith("$"))
+    return txt + "".join(w for s in (sp.get("cut") or {}).get("shots", []) for w in typed(s))
 
 
 def unknown(txt, path):
@@ -167,10 +196,15 @@ def readable(sp):
 
 
 def save(d, path):
-    """whole or not at all: a stopped run must not leave half a cache file"""
-    tmp = f"{path}.{os.getpid()}.tmp"       # two runs on one brief must not share it
-    with open(tmp, "w") as f:
-        json.dump(d, f)
+    """a mask, an array or facts, whole or not at all: a stopped run must not leave half a cache file, and a second one must not read it"""
+    tmp = f"{path}.{os.getpid()}{os.path.splitext(path)[1]}"       # two runs on one brief must not share it
+    if path.endswith(".png"):
+        cv2.imwrite(tmp, d)
+    elif path.endswith(".npy"):
+        np.save(tmp, d)
+    else:
+        with open(tmp, "w") as f:
+            json.dump(d, f)
     try:
         os.replace(tmp, path)
     except PermissionError:         # Windows: another run on the same clips is reading the file it has just written
@@ -187,8 +221,17 @@ def hdr(c):
     return any(x in r.stdout for x in ("arib-std-b67", "smpte2084"))
 
 
+def matrix(path):
+    """HD video that does not say how it stores colour means BT.709; ffmpeg would take it for the older BT.601 and shift every hue"""
+    if path.lower().endswith(IMG):
+        return ""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,color_space", "-of", "json", path], capture_output=True, text=True, errors="replace")
+    s = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
+    return ":in_color_matrix=bt709" if s.get("color_space", "unknown") == "unknown" and min(s.get("width", 0), s.get("height", 0)) >= 720 else ""
+
+
 def first_frame(c, out):
-    cmd = ["ffmpeg", "-v", "error", "-y"] + ([] if is_img(c) else ["-ss", str(c.get("from", 0))]) + ["-i", c["path"], "-frames:v", "1", out]
+    cmd = ["ffmpeg", "-v", "error", "-y"] + ([] if is_img(c) else ["-ss", str(c.get("from", 0))]) + ["-i", c["path"], "-frames:v", "1"] + (["-vf", "scale=iw:ih" + matrix(c["path"])] if matrix(c["path"]) else []) + [out]
     r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     im = cv2.imread(out) if os.path.isfile(out) else None
     if im is None:
@@ -207,10 +250,14 @@ def cutout_photo(c):
         return None
     im = im if im.dtype == np.uint8 else (im / 257).astype(np.uint8)
     ys, xs = np.nonzero(im[..., 3] > 127)
-    if im[..., 3].min() > 250 or not len(ys):
+    if (im[..., 3] < 128).mean() < .02 or not len(ys):          # rounded corners or a soft border do not make a photo a cut-out
         return None
     im = im[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     h, w = im.shape[:2]
+    k = 1620 / max(w / .80, h / .52 * W / H)
+    if k < 1:           # no larger than the film uses it: the ground is painted in floats
+        im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        h, w = im.shape[:2]
     cw = int(max(w / .80, h / .52 * W / H)) // 2 * 2
     ch = int(cw * H / W) // 2 * 2
     x, y = (cw - w) // 2, int(ch * .57 - h / 2)
@@ -236,6 +283,9 @@ def fill_screen(c, m, d):
     v = c["screen"]
     if not (isinstance(v, dict) and v.get("src") and len(v.get("quad", [])) == 4):
         die(f'{c["id"]}: "screen" is {{"src": a picture or recording, "quad": [[x, y], [x, y], [x, y], [x, y]]}}, corners in percent, from top left clockwise')
+    q = v["quad"]
+    if not all(isinstance(p, list) and len(p) == 2 and all(isinstance(z, (int, float)) and -5 <= z <= 105 for z in p) for p in q) or cv2.contourArea(np.float32(q)) < 1:
+        die(f'{c["id"]}: the corners of "screen" are in percent of the picture, from top left clockwise, like [[34, 33], [65, 33], [65, 72], [34, 72]], not {q}')
     src = os.path.join(c["root"], v["src"])
     if not os.path.isfile(src):
         die(f'{c["id"]}: no such file {v["src"]}')
@@ -252,9 +302,9 @@ def fill_screen(c, m, d):
             np.save(os.path.join(d, "way.npy"), way)         # measured here: later the moving picture on the screen would mislead it
     q = np.float32([[x / 100 * m["sw"] - m["x0"], y / 100 * m["h"]] for x, y in v["quad"]])
     w, h = int(max(np.hypot(*(q[1] - q[0])), np.hypot(*(q[2] - q[3])))), int(max(np.hypot(*(q[3] - q[0])), np.hypot(*(q[2] - q[1]))))
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-t", "8", "-vf", f"fps={SFPS},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True)
-    pics = np.frombuffer(r.stdout, np.uint8).reshape(-1, h, w, 3)
-    if not len(pics):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-t", "8", "-vf", f"fps={SFPS},scale={w}:{h}:force_original_aspect_ratio=increase:out_color_matrix=bt601{matrix(src)},crop={w}:{h}", "-q:v", "2", os.path.join(d, "s%04d.jpg")], capture_output=True)
+    pics = sorted(os.path.join(d, f) for f in os.listdir(d) if re.fullmatch(r"s\d{4}\.jpg", f))          # on disk: 8 s of a 4K screen do not fit into the memory of a small laptop
+    if not pics:
         die(f'{c["id"]}: ffmpeg could not read {v["src"]}: {r.stderr.decode(errors="replace").strip()[:200]}')
     P0 = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), q)
     k = np.zeros((h, w), np.float32)
@@ -269,34 +319,78 @@ def fill_screen(c, m, d):
         f = cv2.imread(os.path.join(d, f"{i:04d}.jpg")).astype(np.float32)
         P = P0 if way is None else np.vstack([way[min(i, len(way)) - 1].reshape(2, 3), [0, 0, 1]]) @ P0
         on = cv2.GaussianBlur(cv2.warpPerspective(k, P, size), (0, 0), 1.)[..., None]
-        a = cv2.warpPerspective(pics[(i - 1) % len(pics)], P, size, flags=cv2.INTER_AREA).astype(np.float32)
+        a = cv2.warpPerspective(cv2.imread(pics[(i - 1) % len(pics)]), P, size, flags=cv2.INTER_AREA).astype(np.float32)
         lit = f * (a / 255) * min(1.25, 235 / white) if white > 110 else 255 - (255 - f) * (1 - a / 255 * .92)
         cv2.imwrite(os.path.join(d, f"{i:04d}.jpg"), (f * (1 - on) + lit * on).clip(0, 255).astype(np.uint8), [1, 95])
+    for f in pics:
+        os.remove(f)
     raw.cache_clear()
+
+
+def reuse(work, d, of):
+    """the same frames cut for another box: link them, a clip takes some hundred megabytes"""
+    for x in os.listdir(work):
+        a = os.path.join(work, x)
+        if "." in x:            # still being cut by another run
+            continue
+        try:
+            with open(os.path.join(a, "meta.json")) as f:
+                if json.load(f).get("of") != of:
+                    continue
+            for f in os.listdir(a):
+                if re.fullmatch(r"\d{4}\.jpg", f):
+                    try:
+                        os.link(os.path.join(a, f), os.path.join(d, f))
+                    except OSError:         # a file system without links
+                        shutil.copyfile(os.path.join(a, f), os.path.join(d, f))
+            return True
+        except (OSError, ValueError):       # not a clip's folder, or one that is being written or deleted
+            continue
+    return False
 
 
 def cut(c, work):
     """8 s of frames at 25 fps, scaled to cover 1080x1920 (up to 1.5x that from bigger sources), cropped round the subject"""
     st = os.stat(c["path"])
-    key = json.dumps([c["path"], st.st_size, int(st.st_mtime), c.get("from", 0), c.get("box"), c.get("focus")] + ([c["screen"]] if c.get("screen") else []))
+    file = [2, c["path"], st.st_size, int(st.st_mtime), c.get("from", 0)]           # raise the first number when the cutting below changes
+    v = c.get("screen")
+    if v and isinstance(v, dict) and os.path.isfile(os.path.join(c["root"], str(v.get("src")))):       # a new recording under the old name
+        s = os.stat(os.path.join(c["root"], v["src"]))
+        file += [v, s.st_size, int(s.st_mtime)]
+    key = json.dumps(file + [c.get("box"), c.get("focus")])
     d = os.path.join(work, hashlib.sha1(key.encode()).hexdigest()[:12])
-    os.makedirs(d, exist_ok=True)
     meta = os.path.join(d, "meta.json")
-    if os.path.isfile(meta):
-        m = json.load(open(meta))
-        if m["w"] + 2 > min(m["sw"], span(c, m["sw"])):
-            c.update(m.pop("own", {}))
-            return d, m
-        shutil.rmtree(d)            # cut narrower than the product by an earlier version
-        os.makedirs(d)
-    src, own = c["path"], {}
+    if not os.path.isfile(meta):
+        tmp = f"{d}.{os.getpid()}"          # the folder gets its name when it is whole: another run may want the same clip, and this one may be stopped
+        os.makedirs(tmp, exist_ok=True)
+        try:
+            cut_into(c, tmp, file, work)
+            for k in range(30):
+                try:
+                    os.rename(tmp, d)
+                    break
+                except OSError:
+                    if os.path.isfile(meta):            # the other run was quicker
+                        break
+                    if k == 29:
+                        raise
+                    time.sleep(.1)          # Windows: a virus scanner still has a file open
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    m = json.load(open(meta))
+    c.update(m.pop("own", {}))
+    return d, m
+
+
+def cut_into(c, d, file, work):
+    src, own, v = c["path"], {}, c.get("screen")
     pair = cutout_photo(c)
     if pair:
         im, a = pair
         src = os.path.join(d, "source.png")
         cv2.imwrite(src, im)
         ys, xs = np.nonzero(a > 127)
-        own = dict(box=[round(float(v), 2) for v in (xs.min() / a.shape[1] * 100, ys.min() / a.shape[0] * 100, (xs.max() + 1) / a.shape[1] * 100, (ys.max() + 1) / a.shape[0] * 100)], stand=None, outline=None, alpha=True)
+        own = dict(box=[round(float(v), 2) for v in (xs.min() / a.shape[1] * 100, ys.min() / a.shape[0] * 100, (xs.max() + 1) / a.shape[1] * 100, (ys.max() + 1) / a.shape[0] * 100)], stand=None, outline=False if c.get("outline") is False else None, alpha=True)
         c.update(own)
     else:
         im = first_frame(c, os.path.join(d, "source.png"))
@@ -307,21 +401,26 @@ def cut(c, work):
     cx = ((c["box"][0] + c["box"][2]) / 200 if c.get("box") else c.get("focus", [50, 50])[0] / 100) * sw
     cw = min(sw, max(int(sh * W / H * 1.6), span(c, sw))) // 2 * 2
     x0 = int(min(max(cx - cw / 2, 0), sw - cw))
-    vf = f"scale={sw}:{sh}:flags=lanczos,crop={cw}:{sh}:{x0}:0"
+    vf = f"scale={sw}:{sh}:flags=lanczos:out_color_matrix=bt601{matrix(src)},crop={cw}:{sh}:{x0}:0"
     cmd = ["ffmpeg", "-v", "error", "-y"]
     cmd += ["-i", src, "-frames:v", "1"] if is_img(c) else ["-ss", str(c.get("from", 0)), "-i", c["path"], "-t", "8"]
     cmd += ["-vf", vf if is_img(c) else f"fps={SFPS}," + vf, "-q:v", "2", os.path.join(d, "%04d.jpg")]
-    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    of = file + [vf]
+    known = not pair and not v and reuse(work, d, of)
+    r = None if known else subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     n = len([f for f in os.listdir(d) if re.fullmatch(r"\d{4}\.jpg", f)])
-    if r.returncode or not n:
+    if not known and (r.returncode or not n):
         die(f'{c["id"]}: ffmpeg failed: {r.stderr.strip()[:300]}')
-    m = dict(n=n, w=cw, h=sh, x0=x0, sw=sw, enlarged=s)
+    m = dict(n=n, w=cw, h=sh, x0=x0, sw=sw, enlarged=s, **({} if pair or v else {"of": of}))
     if own:
-        cv2.imwrite(os.path.join(d, "alpha.png"), cv2.resize(a, (sw, sh), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)[:, x0:x0 + cw])
+        a = cv2.resize(a, (sw, sh), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
     if c.get("screen"):
         fill_screen(c, m, d)
-    save({**m, "own": own} if own else m, meta)
-    return d, m
+        if own:             # a mock-up is often empty where its display is: what stands there now belongs to the product
+            a = cv2.fillPoly(a.copy(), [np.int32([[x / 100 * sw, y / 100 * sh] for x, y in c["screen"]["quad"]])], 255, cv2.LINE_AA)
+    if own:
+        cv2.imwrite(os.path.join(d, "alpha.png"), a[:, x0:x0 + cw])
+    save({**m, "own": own} if own else m, os.path.join(d, "meta.json"))
 
 
 def px(c, box):
@@ -373,6 +472,24 @@ def cutout(im, box):
     return cv2.threshold(cv2.GaussianBlur(m, (0, 0), 3), 127, 255, 0)[1]
 
 
+def rounded(p):
+    """a curve through the points of an outline drawn by hand; where it turns by more than 60 degrees it keeps its corner"""
+    n = len(p)
+    seg = np.roll(p, -1, 0) - p
+    size = np.maximum(np.hypot(*seg.T), 1e-6)[:, None]
+    u = seg / size
+    way = np.roll(u, 1, 0) + u
+    way = way / np.maximum(np.hypot(*way.T), 1e-6)[:, None]
+    soft = (np.roll(u, 1, 0) * u).sum(1) > .5
+    q = np.linspace(0, 1, 16, endpoint=False)[:, None]
+    out = []
+    for i in range(n):
+        j = (i + 1) % n
+        a, b = way[i] if soft[i] else u[i], way[j] if soft[j] else u[i]
+        out.append((2 * q ** 3 - 3 * q ** 2 + 1) * p[i] + (q ** 3 - 2 * q ** 2 + q) * a * size[i] + (3 * q ** 2 - 2 * q ** 3) * p[j] + (q ** 3 - q ** 2) * b * size[i])
+    return np.concatenate(out)
+
+
 def outline(c, med):
     """the product's mask, or None with the reason"""
     if c.get("outline") is False:
@@ -381,7 +498,7 @@ def outline(c, med):
         m = cv2.threshold(cv2.imread(os.path.join(c["dir"], "alpha.png"), 0), 127, 255, 0)[1]
         return m, m, "ok (its own transparency)"
     if c.get("outline"):
-        p = np.array([[x / 100 * c["sw"] - c["x0"], y / 100 * c["h"]] for x, y in c["outline"]], np.int32)
+        p = rounded(np.float32([[x / 100 * c["sw"] - c["x0"], y / 100 * c["h"]] for x, y in c["outline"]])).round().astype(np.int32)
         m = cv2.fillPoly(np.zeros(med.shape[:2], np.uint8), [p], 255, cv2.LINE_AA)
     else:
         m = cutout(med, c["bx"])
@@ -394,7 +511,7 @@ def outline(c, med):
         if not .25 < fill < 1.05 or gap > .10:         # a phone or a carton fills its box; a search that found nothing fills the margin round it too (1.08)
             return None, None, f"unsure (fills {fill:.0%} of the box, misses its edge by {gap:.0%})"
     s = cutout(med, px(c, c["stand"])) if c.get("stand") else None
-    return m, m if s is None else np.maximum(m, s), "ok"
+    return m, m if s is None else np.maximum(m, s), "drawn by hand" if c.get("outline") else "found, look at it in prep-outline.jpg"
 
 
 def edges(m):
@@ -445,7 +562,7 @@ def load_clips(sp, clips):
     for c in clips:
         d, m = cut(c, work)
         c.update(m, dir=d)
-        key = json.dumps([12, c["role"], c.get("box"), c.get("outline"), c.get("stand")])      # raise the number when the measuring below changes
+        key = json.dumps([12, c["role"], c.get("box"), c.get("outline"), c.get("stand")] + ["curve"] * isinstance(c.get("outline"), list))      # raise the number when the measuring below changes
         f = os.path.join(d, hashlib.sha1(key.encode()).hexdigest()[:8])
         if c.get("box"):
             c["bx"] = px(c, c["box"])
@@ -467,11 +584,11 @@ def load_clips(sp, clips):
                 i["moving"] = os.path.isfile(way) if c.get("screen") else moves(c)
                 own, mk, i["matte"] = outline(c, raw(d, 1) if i["moving"] else med)
                 if mk is not None:
-                    np.save(f + ".edge.npy", edges(own))
+                    save(edges(own), f + ".edge.npy")
                     if i["moving"]:
                         i["lost"], way = (None, np.load(way)) if c.get("screen") else track(c, own)
-                        np.save(f + ".track.npy", way)
-                    cv2.imwrite(f + ".png", mk)
+                        save(way, f + ".track.npy")
+                    save(mk, f + ".png")
                     i["top"] = int(np.nonzero(mk.any(1))[0][0])
             save(i, f + ".json")
         c.update(json.load(open(f + ".json")))
@@ -618,7 +735,7 @@ YH, XH = np.mgrid[0:H // 2, 0:W // 2].astype(np.float32) * 2
 def contour(c, M, x, y, i, reach=520):
     """a small lamp at (x, y) catching the product's edges: it draws the shape before the shape is lit"""
     e = cv2.warpAffine(edge(c["edge"]), np.float32(np.c_[M[:, :2], M[:, 2] * .5]), (W // 2, H // 2), flags=cv2.INTER_LINEAR)
-    dx, dy = x - XH, y - YH
+    dx, dy = float(x) - XH, float(y) - YH          # a NumPy number would turn the whole picture into doubles, which OpenCV 4 does not mix with floats
     d = np.sqrt(dx * dx + dy * dy) + 1
     a = np.maximum(0, (e[..., 0] * dx + e[..., 1] * dy) / d) / (1 + (d / reach) ** 2) * i
     return cv2.resize(a, (W, H), interpolation=cv2.INTER_LINEAR)
@@ -798,6 +915,9 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
     ease(u), clock(u): the camera's and the footage's own timing. sway: px of a hand-held drift. wd(t, y): type on the cap line. settle: a moving clip with type behind it runs back to its first frame, where the outline fits, in this time"""
     to, lit = to or at, lit or sun()
     s0, s1 = sizes(c, T0, T1)
+    wide = max(s0, s1) * (c["bx"][2] - c["bx"][0])
+    if slide and max(T0, T1) <= 900 and wide > 700 and not c["wide"]:      # a broad product shown whole slides no further than there is room
+        slide = max(min(0, wide - 1060), min(max(0, 1060 - wide), slide))
     if wd and curve:        # a pull-back: only where it ends has to leave room for the word
         s1 = headroom(c, y, to[1], s1 * 1.12)[0] / 1.12
     elif wd:
@@ -857,7 +977,7 @@ def murky(c, at, T=1500):
     return np.percentile(c["small"][max(v, 0):v + h + 1, max(u, 0):u + w + 1], 75) < .012
 
 
-def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, rate=.9, ease=None, ts=0., at=None):
+def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, rate=.9, ease=None, ts=0., at=None, clock=None):
     """material i in close-up; without that clip, a macro of the product stands in. at: two points of its picture (0 to 1) to travel between, else its `focus`"""
     c = S["tex"][i] if i < len(S["tex"]) else None
     if c is None:
@@ -865,7 +985,7 @@ def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, ra
         c = pick(i)
         if murky(c, a):
             c, a = next(((q, a) for q in S["prod"] if not murky(q, a)), (c, [(.94, .06), (.06, .92), (.94, .94)][i % 3]))
-        return prod(c, 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, ease=ease, lit=lit if lit else strip(dir, 130, 1.3) if amb < .1 else sun(dir, 280, 1.2, amb=amb + .05))
+        return prod(c, 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, ease=ease, clock=clock, lit=lit if lit else strip(dir, 130, 1.3) if amb < .1 else sun(dir, 280, 1.2, amb=amb + .05))
     fx, fy = c.get("focus", [50, 50])
     (ax, ay), (bx, by) = [(x * c["sw"] - c["x0"], y * c["h"]) for x, y in at or [(fx / 100, fy / 100)] * 2]
     cover = max(W / c["w"], H / c["h"]) * c.get("zoom", 1.0)
@@ -874,7 +994,7 @@ def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, ra
         p = ease(u) if ease else ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
         q = ss(cl(u / dur))
         M = place(c, cover * lerp(z0, z1, p), lerp(ax, bx, p), lerp(ay, by, p), 540 + dir * 40 * (.5 - q), 960)
-        im = warp(frame(c, ts + u * rate), M)
+        im = warp(frame(c, ts + (clock(u) if clock else u * rate)), M)
         if c.get("cool"):
             l = im.mean(2, keepdims=True)
             im = (l + (im - l) * .5) * np.array([1.10, 1.03, .93], np.float32)
@@ -887,7 +1007,7 @@ def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, ra
 
 LOW = dict(amb=.03, inten=.30)         # a material before the lift: the light may only grow until then
 pick = lambda i: S["prod"][i % len(S["prod"])]
-wide = lambda: min(S["matted"] or S["prod"], key=lambda c: (c["bx"][3] - c["bx"][1]) / c["h"])       # the angle with the most air round it
+wide = lambda: min([c for c in S["matted"] if not c["black"]] or S["matted"] or S["prod"], key=lambda c: (c["bx"][3] - c["bx"][1]) / c["h"])       # the angle with the most air round it
 alt = lambda i, shot, other: shot if i < len(S["prod"]) else other      # a thin pack gets a detail or a material, not the same framing again
 
 
@@ -900,17 +1020,26 @@ near = lambda i: sorted(S["prod"], key=lambda c: c["bx"][1] - c["bx"][3])[i % le
 behind = lambda i: (S["matted"] or S["prod"])[i % len(S["matted"] or S["prod"])]
 
 
+def reach(c):
+    """the left and right end of the cut-out itself: a box drawn by hand is often a little tight"""
+    on = np.nonzero(mask(c["mask"]).max(0) > .3)[0]
+    return (float(on[0]), float(on[-1])) if len(on) else (c["bx"][0], c["bx"][2])
+
+
 def lock(c, bgs, step, wd, T=650):
     """the product stays put while the world behind it changes every `step` s"""
     s0, s1 = headroom(c, 950, .5, *sizes(c, T, T * 1.05))
     x0, y0, x1, y1 = c["bx"]
     total = step * len(bgs)
+    if c["wide"]:               # its picture cannot hold it whole; cut out, it needs no picture round it
+        x0, x1 = reach(c)
+        s0, s1 = 890 / (x1 - x0), 940 / (x1 - x0)
 
     def f(t, u):
         i = min(int(u / step), len(bgs) - 1)
         v = u - i * step
         s = lerp(s0, s1, u / total) * (1 + .04 * np.exp(-6 * v))
-        M = place(c, s, (x0 + x1) / 2, (y0 + y1) / 2, 540, 950)
+        M = np.float32([[s, 0, 540 - s * (x0 + x1) / 2], [0, s, 950 - s * (y0 + y1) / 2]]) if c["wide"] else place(c, s, (x0 + x1) / 2, (y0 + y1) / 2, 540, 950)
         m = warp(mask(c["mask"]), M)
         sh = np.zeros_like(m)
         sh[26:] = m[:-26]
@@ -947,7 +1076,8 @@ def world(f):
 # --- transitions ----------------------------------------------------------------------------------------
 def iris(a, b, p, cx, cy):
     r, d = eio(p) * (np.hypot(max(cx, W - cx), max(cy, H - cy)) + 10), np.hypot(XF - cx, YF - cy)
-    m, e = np.clip((r - d) / 3 + .5, 0, 1)[..., None], (np.clip(1 - np.abs(d - r) / 1.6, 0, 1) * .55 * (p < 1))[..., None]
+    run = (eio(min(1, p + S.get("dp", 0))) - eio(p)) * np.hypot(max(cx, W - cx), max(cy, H - cy))        # how far it grows until the next part of this frame: a line drawn along the way, not three lines
+    m, e = np.clip((r - d) / 3 + .5, 0, 1)[..., None], (np.clip(1 - np.maximum(0, np.abs(d - r - run / 2) - run / 2) / 1.6, 0, 1) * .55 * 1.6 / (1.6 + run) * (p < 1))[..., None]
     return (a * (1 - m) + b * m) * (1 - e) + INK * e
 
 
@@ -1018,7 +1148,7 @@ def rhythm():
 
     def note(i, t0, t1):
         sz = fits(n[i], 330)
-        return lambda t, y: mx(riser(n[i], sz, 540, y, t, t0, t1, .025, .5), lab(f'{sp["note_label"]} 0{i+1}', 34, 540, y - sz * .78 - 40, t, t0 + .1, t1),
+        return lambda t, y: mx(riser(n[i], sz, 540, y, t, t0, t1, .025, .5), lab(f'{sp["note_label"]} 0{i+1}'.strip(), 34, 540, y - sz * .78 - 40, t, t0 + .1, t1),
                                rule(500, 580, y - sz * .78 - 100, t, t0 + .15, .5, t1)) if t0 - .1 < t < t1 + .6 else np.zeros((H, W), np.float32)
     nt = [note(0, 9.0, 10.15), note(1, 10.5, 11.65), note(2, 12.0, 13.15)]
     words = lambda t, y: mx(*[f(t, y) for f in nt])
@@ -1150,6 +1280,7 @@ def edit(t):
     t0, f, tr = segs[i]
     im = f(t, t - t0)
     if tr and t < t0 + tr[1]:
+        S["dp"] = .5 / FPS / S["sub"] / tr[1] if S.get("sub", 1) > 1 else 0          # what one part of a blurred frame lasts, measured in this transition
         p, old = (t - t0) / tr[1], segs[i - 1][1](t, t - segs[i - 1][0])
         im = tr[2](old, im, p) if len(tr) > 2 and callable(tr[2]) else iris(old, im, p, *tr[2]) if tr[0] == "iris" else slit(old, im, p) if tr[0] == "slit" else push(old, im, p, tr[2]) if tr[0] == "push" else old * (1 - ss(p)) + im * ss(p)
     return im * (1 - ss(prog(t, END - .45, .45)))
@@ -1204,6 +1335,7 @@ def grade(im, n, tone=TONE, vig=None, coarse=1, hue=None, shade=None):
 
 
 def render(t, sub):
+    S["sub"] = sub
     im = sum(scene(min(t + j / sub * .5 / FPS, END - 1e-3)) for j in range(sub)) / sub
     lk = S["film"].get("look")
     if lk and lk != "mono":
@@ -1220,9 +1352,10 @@ def job(a):
     return cv2.imencode(".jpg", im, [1, 95])[1].tobytes()
 
 
-def setup(path, model, length=None, seed=None):
+def setup(path, model=None, length=None, seed=None, beat=None):
+    """path: film.json, or what read_spec made of it. The workers get the latter: the file may change while they start"""
     global END
-    sp, clips = read_spec(path, model, length, seed)
+    sp, clips = deepcopy(path) if isinstance(path, tuple) else read_spec(path, model, length, seed)
     S["spec"] = sp
     S["film"] = FIXED.get(sp["model"], {})
     END = 30.0
@@ -1259,7 +1392,11 @@ def setup(path, model, length=None, seed=None):
         import director
         cut = director.plan(sp, sp["style"], tracks(), len(S["prod"]), len(S["tex"]), air is not None, bool(S["matted"]), cuts.facts())
         if cut.get("left_out") and not multiprocessing.parent_process():
-            print(f'left out, {sp["length"]:g} s has no time to read them: {", ".join(cut["left_out"])}. A longer film, or a style with quick words (velocity, neon, street), shows them all')
+            print(f'left out, {sp["length"]:g} s has no time to read them: {", ".join(cut["left_out"])}. ' + ("A longer film, or a style with quick words (velocity, neon, street), shows them all" if sp["length"] >= 10 else "Films of 10 s and more show them"))
+        if cut.get("no_kind") and not multiprocessing.parent_process():
+            print(f'not in this cut: the kind "{sp["kind"]}". To show it, add {{"text": "$kind", "style": "label", "size": 44, "y": 1700}} to the `type` of the shot with the name')
+        if cut.get("no_line") and not multiprocessing.parent_process():
+            print(f'not in this cut: the line "{sp["line"]}". To show it, give a calm shot of 2.5 s or more this `type`: {{"text": "$line", "style": "track", "size": 64, "y": 1560}}')
     if not cut:
         S["segs"] = {"calm": calm, "rhythm": rhythm, "editorial": editorial}[sp["model"]]()
         return
@@ -1267,8 +1404,10 @@ def setup(path, model, length=None, seed=None):
     S["cut"] = cut
     S["film"], END = cuts.head(cut)
     if S["film"]["pulse"] or S["film"]["glow"]:
-        x, lift, _ = score(sp)
-        S["beat"] = listen(x, lift - S["film"]["at"])
+        if beat is None:
+            x, lift, _ = score(sp)
+            beat = listen(x, lift - S["film"]["at"])
+        S["beat"] = beat
     S["segs"] = cuts.build(cut)
 
 
@@ -1280,9 +1419,12 @@ def find_lift(x, at):
     """the second where the track opens up the most, with room for the film around it"""
     n = len(x) // SR
     r = 10 * np.log10((x[:n * SR].reshape(n, -1) ** 2).mean(1) + 1e-9)
-    c = [(r[i:i + 4].mean() - r[i - 4:i].mean(), i) for i in range(int(at) + 1, int(n - (END - at)))]
-    if not c:
-        die(f"the music is too short: it needs {at:.0f} s before its lift and {END - at:.0f} s after")
+    for room in (END - at, min(END - at, 14.5)):            # a track shorter than the film is made longer afterwards
+        c = [(r[i:i + 4].mean() - r[i - 4:i].mean(), i) for i in range(int(at) + 1, int(n - room))]
+        if c:
+            break
+    else:
+        die(f"the music is too short: it needs {at:.0f} s before its lift and {min(END - at, 15):.0f} s after")
     return float(max(c)[1])
 
 
@@ -1325,7 +1467,8 @@ def cues():
 
 
 def decode(path):
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
+    """at most eight minutes: every worker holds the track, and a long mix would fill the memory"""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-t", "480", "-i", path, "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
     x = np.frombuffer(r.stdout, np.float32).reshape(-1, 2).astype(float)
     return x if len(x) else die(f"cannot read the music {path}")
 
@@ -1336,9 +1479,11 @@ def score(sp):
     if isinstance(mu, str):
         b = {x["id"]: x for x in tracks()}.get(m["music"] if mu == "auto" else mu) or die(f'no track "{mu}": film.py list music shows them')
         x = decode(os.path.join(BANK, "music", b["file"]))
-        x = x if b.get("fixed") else longer(x[:int((b["lift"] + b["after"]) * SR)] if b["after"] < END - m["at"] else x, b["lift"], END - m["at"] + .5, b["bpm"])
+        x = longer(x[:int((b["lift"] + b["after"]) * SR)] if b["after"] < END - m["at"] else x, b["lift"], END - m["at"] + .5, b["bpm"])
         return x, b["lift"], f'Music: "{b["title"]}" by {b.get("by", "Scott Buckley (www.scottbuckley.com.au)")}, {b.get("licence", "CC BY 4.0")}'
     x, lift = decode(os.path.join(sp["root"], mu["src"])), mu.get("lift")
+    if lift is not None and lift > len(x) / SR - 3:
+        die(f'music: "lift" is at {lift:g} s, but the track ends at {len(x) / SR:.0f} s' if len(x) < 479 * SR else 'music: only the first 8 minutes of a track are read: cut the part you want into a file of its own')
     if lift is None:
         lift = find_lift(x, m["at"])
         import multiprocessing as mp
@@ -1361,7 +1506,10 @@ def longer(x, lift, need, bpm):
     step, w = 240 / bpm if bpm else .5, 30
     loud = np.convolve(np.log(np.array([(mono[k:k + n] ** 2).mean() for k in range(0, len(mono) - n, hop)]) + 1e-9), np.ones(60) / 60, "valid")        # over three seconds from here
     best = None
-    for back in np.arange(step * np.ceil(min(16, .4 * have) / step), have - 5, step):
+    far = have - 4.5 - w / 20
+    if step > far:              # not one bar of so slow a track fits: any stroke will do
+        step = 60 / bpm
+    for back in np.arange(min(step * np.ceil(min(16, .4 * have) / step), step * np.floor(far / step)), have - 5 + 1e-6, step):
         d = int(round(back * 20))
         diff = np.abs(spec[d:] - spec[:-d]).mean(1)                # how unlike the moment `back` seconds earlier it is
         diff = np.convolve(diff, np.ones(2 * w) / (2 * w), "same")
@@ -1397,8 +1545,8 @@ def mix(sp, out):
     N = int(END * SR)
     T = np.arange(N) / SR
     i = int(round((lift - m["at"]) * SR))
-    if i < -SR:
-        die(f"the music would start {-i / SR:.0f} s into the film: move the lift to {lift:.0f} s or earlier, or choose a track with a longer lead")
+    if i < -.5 * SR:
+        die(f"the music would start {-i / SR:.1f} s into the film: " + (f"move the film's lift to {lift:.1f} s or earlier, " if lift >= 1.5 else "") + "give the music a later \"lift\", or choose a track with a longer lead")
     if i > 0:       # entering in the middle of a phrase: fade in
         x = x * np.clip((np.arange(len(x)) - i) / (.8 * SR), 0, 1)[:, None] if m.get("fade_in") else x
     x = np.pad(x, ((max(0, -i), N), (0, 0)))[max(0, i):][:N]
@@ -1544,7 +1692,7 @@ def prep(sp, clips):
                 if c.get("lost") is not None:
                     warn.append(f'{c["id"]}: the product turns; the outline follows it for {c["lost"]:.1f} s, then its edge light fades. For a later part of the clip list the same file again with its own "from" and "box"')
                 if c["black"]:
-                    warn.append(f'{c["id"]}: a dark product in a dark room. Good before the lift; after it the plan takes your lighter clips. Ask for one on a light ground if there is none')
+                    warn.append(f'{c["id"]}: a dark product in a dark room: little more than its rim would show. The plan uses your lighter clips instead. Ask for one on a light ground if there is none')
                 if c["wide"]:
                     warn.append(f'{c["id"]}: wider than an upright frame can show. ' + ("Whole views set it on a coloured ground, close ones use the footage" if c["mask"] else "It needs an outline to be shown whole: draw `outline` by hand, or use a photo with a transparent ground"))
                 src = max(c["bx"][2] - c["bx"][0], c["bx"][3] - c["bx"][1]) / c["enlarged"]
@@ -1584,8 +1732,12 @@ def prep(sp, clips):
         f = os.path.join(sp["root"], "prep-outline.jpg")
         cv2.imwrite(f, np.hstack(big))
         print("look at", f, "(every edge smooth and complete? the edge light draws this line)")
+    bare = [c["id"] for c in clips if c["role"] == "product" and c.get("box") and not c.get("mask")]
+    if bare:
+        print(f'no outline: {", ".join(bare)}. It works without; to have words behind it and an edge light, draw `outline` by hand: [[x, y], ...] in percent, 12 to 16 points')
     if todo:
-        die('read each product\'s "box": [left, top, right, bottom] in percent off prep.jpg, add it to film.json, run prep again')
+        print('next: read each product\'s "box": [left, top, right, bottom] in percent off prep.jpg, add it to film.json, run prep again')
+        sys.exit(1)
     if not any(c.get("mask") for c in clips):
         print("warning: no outline: type goes in front of the product, and the held-product scene becomes plain cuts")
 
@@ -1644,7 +1796,7 @@ def check(f):
     low = [str(k) for k in range(a, z) if y[k] < min(50, .5 * np.median(y[a:z]))]
     if low:
         e = [g[0] for g in S.get("segs", [])]
-        n = sorted({max(j for j, x in enumerate(e) if x <= int(k) + .5) for k in low}) if e else []
+        n = sorted({sum(x <= int(k) + .5 for x in e) for k in low}) if e else []
         print("WARN  much darker than the rest after the lift, at second " + ", ".join(low) + (f' (shot {", ".join(map(str, n))} of the list)' if n else "") + ": show another clip there, or aim at an edge that has light on it: `\"at\": [0.95, 0.08]`. `exposure` only helps when the clip itself is too dark")
     l = loudness(f)
     print(f'{"PASS" if -16 < l < -13 else "FAIL"}  loudness {l:.1f} LUFS')
@@ -1679,10 +1831,11 @@ def main():
     if a.cmd == "prep":
         return prep(sp, clips)
     readable(sp)
-    setup(*brief)          # cuts the clips once, before the workers start
+    setup((sp, clips))          # cuts the clips once, before the workers start
+    brief = ((sp, clips), None, None, None, S.get("beat"))
     n = a.workers or workers()
     slug = re.sub(r"[^a-z0-9]+", "-", sp["brand"].lower()).strip("-") or "film"
-    kind = sp["cut"].get("style", "cut") if sp.get("cut") else sp["model"] + (f'-{sp["seed"]}' if sp.get("seed") else "")
+    kind = (sp.get("cut_name") or sp["cut"].get("style", "cut")) if sp.get("cut") else sp["model"] + (f'-{sp["seed"]}' if sp.get("seed") else "")
     base = os.path.join(sp["root"], f"{slug}-{kind}-{END:g}s")
     dec = lambda b: cv2.imdecode(np.frombuffer(b, np.uint8), 1)
     if a.cmd == "plan":
@@ -1694,10 +1847,11 @@ def main():
     if a.cmd == "stills":
         ts = [float(x) for x in a.more] or shot_times(S["segs"])
         with pool(n, *brief) as P:
-            ims = [dec(x) for x in P.map(job, [(min(t, END - .1), 1, (270, 480)) for t in ts])]
+            ims = [dec(x) for x in P.map(job, [(min(t, END - .1), 1, (270, 480) if len(ts) > 4 else (540, 960)) for t in ts])]
         out = a.out or base + "-stills.jpg"
-        cv2.imwrite(out, sheet(ims))
-        print("times:", " ".join(map(str, ts)))
+        cv2.imwrite(out, sheet(ims, min(8, len(ims))))
+        for k in range(0, len(ts), 8):
+            print(f"row {k // 8 + 1}:", " ".join(f"{t:g}" for t in ts[k:k + 8]))
         return print("look at", out)
     fps, sub, size = (15, 1, (540, 960)) if a.cmd == "draft" else (FPS, 3, None)
     out = a.out or base + ("-draft.mp4" if a.cmd == "draft" else ".mp4")
@@ -1706,7 +1860,8 @@ def main():
     credit = mix(sp, wav)
     total = int(END * fps)
     rate = int(max(5000, 45 * 8000 / END))         # up to 70 s the file stays under the 50 MB a chat bot may send
-    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "mjpeg", "-framerate", str(fps), "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "23", "-maxrate", f"{rate}k", "-bufsize", f"{2 * rate}k", "-preset",
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "mjpeg", "-framerate", str(fps), "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+                           "-c:v", "libx264", "-crf", "23", "-maxrate", f"{rate}k", "-bufsize", f"{2 * rate}k", "-preset",
                            "veryfast" if a.cmd == "draft" else "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "224k", "-shortest", "-movflags", "+faststart", part], stdin=subprocess.PIPE)
     t0 = said = time.time()
     first = 0
@@ -1736,9 +1891,15 @@ def main():
         os.remove(wav)
     if not ok:
         out = stem + "-failed" + (ext or ".mp4")
-    os.replace(part, out)
+    try:
+        os.replace(part, out)
+    except PermissionError:
+        die(f"the film is finished, but {out} is open in another program: close it and rename {part}")
     if credit:
         print("credit for the caption:", credit)
+    if a.cmd == "final":
+        d = os.path.join(sp["root"], "film-work")
+        print(f"{d} may be deleted when the film is approved; it is made again when needed")
     print(f"{out}  {os.path.getsize(out) / 1e6:.0f} MB")
     sys.exit(0 if ok else 1)
 

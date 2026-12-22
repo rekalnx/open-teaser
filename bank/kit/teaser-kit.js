@@ -4,9 +4,9 @@
  *   TK.init(tl, { W, H, accent, ink, ground, seed, duration })
  *   TK.trans.<name>(shotA, shotB, { t, d, ...opts })   transition: A is on screen before t, B after t + d
  *   TK.move.<name>(shot, { t, d, ...opts })            camera move on a still (moves .plate)
- *   TK.rig.<name>(shot, { t, ...opts })                 punch, shake, handheld (moves .rig)
+ *   TK.rig.<name>(shot, { t, ...opts })                 punch, shake, float (moves .rig)
  *   TK.type.<name>(textEl, { t, ...opts })              kinetic type in; TK.type.out<Name> for exits
- *   TK.fx.<name>({ t, ...opts })                        overlays: flash, leak, streak, letterbox, bokeh...
+ *   TK.fx.<name>({ t, ...opts })                        overlays: flash, streak, letterbox, tint...
  *   TK.end.<name>(cardEl, { t, ...opts })               end card: lands within 0.6 s, then holds dead still
  *
  * Shot markup: <div class="shot clip" id="s1" data-start data-duration data-track-index>
@@ -43,7 +43,7 @@
     R.style.setProperty("--tk-h", C.H > C.W ? C.H : Math.round(C.W * 0.75));
     // overlays, in paint order
     // overlays sit above every shot (shots use z-index below 1000)
-    ["tk-leak", "tk-burn", "tk-streak", "tk-flash", "tk-black", "tk-grade", "tk-scan"].forEach(function (id, i) { el("div", id, "tk-ov", R).style.zIndex = 1060 + i; });
+    ["tk-streak", "tk-flash", "tk-black", "tk-grade", "tk-scan"].forEach(function (id, i) { el("div", id, "tk-ov", R).style.zIndex = 1060 + i; });
     el("div", "tk-bar-t", "tk-bar", R).style.zIndex = 1070; el("div", "tk-bar-b", "tk-bar", R).style.zIndex = 1070;
     var edge = el("div", "tk-edge", "tk-edge", R); edge.style.zIndex = 1058;
     var gr = el("div", "tk-grain", "tk-ov", R); gr.style.zIndex = 1090;
@@ -65,6 +65,8 @@
   };
 
   // ---------- text helpers ----------
+  // a text as the letters people see: an emoji or an accented letter is one, however many units it is stored in
+  function letters(text) { return g.Intl && Intl.Segmenter ? Array.from(new Intl.Segmenter().segment(text), function (s) { return s.segment; }) : Array.from(text); }
   // split into words (.w) and characters (.c); masked:true wraps each word in an overflow-hidden .m
   TK.split = function (node, opts) {
     var e = $(node); if (!e) return { words: [], chars: [] };
@@ -75,7 +77,7 @@
     text.split(" ").forEach(function (wtxt, wi) {
       if (wi > 0) e.appendChild(document.createTextNode(" "));
       var w = document.createElement("span"); w.className = "w";
-      Array.prototype.forEach.call(wtxt, function (ch) { var c = document.createElement("span"); c.className = "c"; c.textContent = ch; w.appendChild(c); chars.push(c); });
+      letters(wtxt).forEach(function (ch) { var c = document.createElement("span"); c.className = "c"; c.textContent = ch; w.appendChild(c); chars.push(c); });
       if (opts.masked) { var m = document.createElement("span"); m.className = "m"; m.appendChild(w); e.appendChild(m); } else e.appendChild(w);
       words.push(w);
     });
@@ -91,12 +93,13 @@
     var cs = getComputedStyle(e), base = e._tkPx, cur = parseFloat(cs.fontSize) || base;
     var text = e._tk ? e._tk.text : e.textContent, boxW = parseFloat(e.style.width) || e.clientWidth;
     if (!boxW || !text) { e.style.fontSize = base + "px"; return; }
+    var ch = letters(text);
     var cx = (TK._cv || (TK._cv = document.createElement("canvas"))).getContext("2d");
     var ls = e.style.letterSpacing || cs.letterSpacing, pl = e.style.paddingLeft || cs.paddingLeft, pr = e.style.paddingRight || cs.paddingRight;
     // per character: type fx split text into inline-blocks, which do not kern
     function need(px) { cx.font = cs.fontStyle + " " + cs.fontWeight + " " + px + "px " + cs.fontFamily; var g = 0;
-      for (var k = 0; k < text.length; k++) g += cx.measureText(text[k]).width;
-      return g + emOrPx(ls, px, cur) * text.length + emOrPx(pl, px, cur) + emOrPx(pr, px, cur); }
+      for (var k = 0; k < ch.length; k++) g += cx.measureText(ch[k]).width;
+      return g + emOrPx(ls, px, cur) * ch.length + emOrPx(pl, px, cur) + emOrPx(pr, px, cur); }
     function size(bw) { var w = need(base); return w > bw ? Math.max(minPx || 24, Math.floor(base * bw / w * 0.97)) : base; }
     var px = size(boxW);
     // 9:16: platforms cover the right edge below y 840; glyphs reach 0.1 em past the line box, so move a block that
@@ -104,15 +107,23 @@
     var top = parseFloat(e.style.top), left = parseFloat(e.style.left);
     if (C && C.H > C.W && !isNaN(top) && left < 300 && top + 1.1 * px > 840 && !e.hasAttribute("data-tk-wide")) {
       e.style.left = "300px"; e.style.width = "480px"; px = size(480); }
+    if (!e._tkGroup) px = Math.max(minPx || 24, Math.min(px, room([e], 1)));
     e.style.fontSize = px + "px";
   };
+  // the largest size at which lines that start at the first one's top end above the next text of the shot, and inside the frame
+  function room(els, rows) {
+    var from = parseFloat(els[0].style.top), end = C.H > C.W ? 1248 : 0.92 * C.H;
+    Array.prototype.forEach.call(els[0].parentNode.querySelectorAll(".tk-text"), function (e) { var y = parseFloat(e.style.top); if (els.indexOf(e) < 0 && y > from) end = Math.min(end, y); });
+    return end > from ? Math.floor((end - from) / rows) : 999;
+  }
   // fit several lines, then give them all the smallest size so a stacked phrase reads as one block
   TK.fitGroup = function (sel, minPx) { var els = $$(sel); if (!els.length) return;
-    els.forEach(function (e) { if (e._tkTop == null) { e._tkTop = parseFloat(e.style.top); e._tkL = e.style.left; e._tkW = e.style.width; }
+    els.forEach(function (e) { e._tkGroup = true; if (e._tkTop == null) { e._tkTop = parseFloat(e.style.top); e._tkL = e.style.left; e._tkW = e.style.width; }
       e.style.top = e._tkTop + "px"; e.style.left = e._tkL; e.style.width = e._tkW; TK.fit(e, minPx); });
     var narrow = els.some(function (e) { return e.style.left === "300px" && e._tkL !== "300px"; });
     if (narrow) els.forEach(function (e) { e.style.left = "300px"; e.style.width = "480px"; e.setAttribute("data-tk-wide", ""); TK.fit(e, minPx); e.removeAttribute("data-tk-wide"); });
     var m = Math.min.apply(null, els.map(function (e) { return parseFloat(e.style.fontSize) || 999; })), lead = Math.max(0.9, parseFloat(els[0].getAttribute("data-tk-lead")) || 0.92); // tighter than 0.9 em, stacked lines touch
+    m = Math.max(minPx || 24, Math.min(m, room(els, (els.length - 1) * lead + 1)));
     els.forEach(function (e, i) { e.style.fontSize = m + "px"; if (lead) e.style.top = (els[0]._tkTop + i * m * lead) + "px"; }); };
 
   // run fn's tweens `off` seconds ahead: they are built on a paused sub-timeline and scrubbed from `off`, so at
@@ -120,17 +131,16 @@
   TK.lead = function (off, fn) { var main = tl, sub = gsap.timeline({ paused: true }); tl = sub;
     try { fn(); } finally { tl = main; }
     // a plain fromTo on the sub-timeline's time: tweenFromTo reverts to time 0 when seeked back to exactly 0
-    var d = sub.duration(); if (d > off) { sub.time(off); main.fromTo(sub, { time: off }, { time: d, duration: d - off, ease: "none", immediateRender: true }, 0); } };
+    var d = sub.duration(); sub.time(Math.min(off, d)); if (d > off) { main.fromTo(sub, { time: off }, { time: d, duration: d - off, ease: "none", immediateRender: true }, 0); } };
 
   // ======================= TRANSITIONS =======================
   // Each returns nothing; the composer gives shot A a clip window ending at t + d and shot B one starting at t.
-  // meta: default duration, which shot paints on top, and the sound cue the composer places (peak at `sfxAt` x d).
-  TK.meta = {};
-  function T(name, meta, fn) { TK.trans[name] = function (a, b, o) { o = O({ d: meta.d }, o); return fn(parts(a), parts(b), o, o.t, o.d); }; TK.meta[name] = meta; }
+  // d0: its usual length. Which shot paints on top and where its sound falls stands in TRANS, TOP_A and TRANS_SFX of build.py.
+  function T(name, d0, fn) { TK.trans[name] = function (a, b, o) { o = O({ d: d0 }, o); return fn(parts(a), parts(b), o, o.t, o.d); }; }
 
-  T("cut", { d: 0, top: "b", sfx: "hit", sfxAt: 0, energy: 1 }, function () {});
+  T("cut", 0, function () {});
 
-  T("whip", { d: 0.42, top: "b", sfx: "whoosh", sfxAt: 0.5, energy: 3 }, function (A, B, o, t, d) {
+  T("whip", 0.42, function (A, B, o, t, d) {
     var dir = o.dir || "left", hor = dir === "left" || dir === "right", s = (dir === "left" || dir === "up") ? -1 : 1;
     var span = hor ? C.W : C.H, prop = hor ? "x" : "y", blur = $(hor ? "#tk-hb feGaussianBlur" : "#tk-vb feGaussianBlur"), amt = o.blur || 34;
     var f = {}, to = {}; f[prop] = 0; to[prop] = s * span; to.duration = d; to.ease = "power3.inOut";
@@ -144,20 +154,20 @@
     set(B.cam, { filter: "none" }, t + d);
   });
 
-  T("push", { d: 0.6, top: "b", sfx: "whoosh", sfxAt: 0.45, energy: 2 }, function (A, B, o, t, d) {
+  T("push", 0.6, function (A, B, o, t, d) {
     var dir = o.dir || "up", hor = dir === "left" || dir === "right", s = (dir === "left" || dir === "up") ? -1 : 1, span = hor ? C.W : C.H, p = hor ? "x" : "y";
     var a0 = {}, a1 = { duration: d, ease: "power4.inOut" }, b0 = {}, b1 = { duration: d, ease: "power4.inOut" };
     a0[p] = 0; a1[p] = s * span; b0[p] = -s * span; b1[p] = 0;
     ft(A.cam, a0, a1, t); ft(B.cam, b0, b1, t);
   });
 
-  T("cover", { d: 0.7, top: "b", sfx: "whoosh", sfxAt: 0.5, energy: 2 }, function (A, B, o, t, d) {
+  T("cover", 0.7, function (A, B, o, t, d) {
     var dir = o.dir || "up", s = dir === "up" ? 1 : -1;
     ft(B.cam, { y: s * C.H }, { y: 0, duration: d, ease: "expo.inOut" }, t);
     ft(A.cam, { y: 0, filter: "brightness(1)" }, { y: -s * C.H * 0.3, filter: "brightness(0.35)", duration: d, ease: "expo.inOut" }, t);
   });
 
-  T("zoomThrough", { d: 0.55, top: "b", sfx: "whoosh", sfxAt: 0.45, energy: 3 }, function (A, B, o, t, d) {
+  T("zoomThrough", 0.55, function (A, B, o, t, d) {
     // A rushes at the lens and stays lit; B is already arriving underneath, a flash hides the hand-over
     ft(A.cam, { scale: 1, filter: "blur(0px) brightness(1)" }, { scale: o.scale || 5, filter: "blur(18px) brightness(1.6)", duration: d * 0.7, ease: "power3.in" }, t);
     ft(A.cam, { opacity: 1 }, { opacity: 0, duration: d * 0.25, ease: "none" }, t + d * 0.45);
@@ -166,19 +176,19 @@
     TK.fx.flash({ t: t + d * 0.35, d: 0.26, peak: o.flash == null ? 0.55 : o.flash });
   });
 
-  T("pullBack", { d: 0.6, top: "a", sfx: "whoosh", sfxAt: 0.5, energy: 2 }, function (A, B, o, t, d) {
+  T("pullBack", 0.6, function (A, B, o, t, d) {
     ft(A.cam, { scale: 1, opacity: 1, filter: "blur(0px)" }, { scale: 0.35, opacity: 0, filter: "blur(14px)", duration: d * 0.7, ease: "power3.in" }, t);
     ft(B.cam, { scale: 1.9, filter: "blur(16px)" }, { scale: 1, filter: "blur(0px)", duration: d, ease: "power3.out" }, t);
   });
 
-  T("iris", { d: 0.7, top: "b", sfx: "whoosh", sfxAt: 0.5, energy: 2 }, function (A, B, o, t, d) {
+  T("iris", 0.7, function (A, B, o, t, d) {
     var x = (o.x == null ? 50 : o.x) + "%", y = (o.y == null ? 50 : o.y) + "%";
     ft(B.cam, { clipPath: "circle(0% at " + x + " " + y + ")", scale: 1.15 }, { clipPath: "circle(85% at " + x + " " + y + ")", scale: 1, duration: d, ease: "power3.out" }, t);
     ft(A.cam, { scale: 1 }, { scale: 1.12, duration: d, ease: "power2.in" }, t);
     set(B.cam, { clipPath: "none" }, t + d);
   });
 
-  T("wipe", { d: 0.6, top: "b", sfx: "whoosh", sfxAt: 0.5, energy: 2 }, function (A, B, o, t, d) {
+  T("wipe", 0.6, function (A, B, o, t, d) {
     var dir = o.dir || "left", from = { left: "inset(0 0 0 100%)", right: "inset(0 100% 0 0)", up: "inset(100% 0 0 0)", down: "inset(0 0 100% 0)" }[dir];
     ft(B.cam, { clipPath: from }, { clipPath: "inset(0% 0% 0% 0%)", duration: d, ease: "power4.inOut" }, t);
     var hor = dir === "left" || dir === "right", edge = $("#tk-edge");
@@ -190,20 +200,20 @@
     set(B.cam, { clipPath: "none" }, t + d);
   });
 
-  T("slant", { d: 0.65, top: "b", sfx: "whoosh", sfxAt: 0.5, energy: 2 }, function (A, B, o, t, d) {
+  T("slant", 0.65, function (A, B, o, t, d) {
     ft(B.cam, { clipPath: "polygon(100% 0%, 130% 0%, 130% 100%, 130% 100%)" }, { clipPath: "polygon(-30% 0%, 130% 0%, 130% 100%, 0% 100%)", duration: d, ease: "expo.inOut" }, t);
     ft(A.cam, { x: 0 }, { x: -120, duration: d, ease: "expo.inOut" }, t);
     set(B.cam, { clipPath: "none" }, t + d);
   });
 
-  T("doors", { d: 0.7, top: "b", sfx: "whoosh", sfxAt: 0.5, energy: 2 }, function (A, B, o, t, d) {
+  T("doors", 0.7, function (A, B, o, t, d) {
     var v = o.dir === "v";
     ft(B.cam, { clipPath: v ? "inset(50% 0% 50% 0%)" : "inset(0% 50% 0% 50%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: d, ease: "expo.inOut" }, t);
     ft(A.cam, { scale: 1, filter: "brightness(1)" }, { scale: 0.9, filter: "brightness(0.4)", duration: d, ease: "expo.inOut" }, t);
     set(B.cam, { clipPath: "none" }, t + d);
   });
 
-  T("shutter", { d: 0.6, top: "b", sfx: "tick", sfxAt: 0.2, energy: 2 }, function (A, B, o, t, d) {
+  T("shutter", 0.6, function (A, B, o, t, d) {
     var n = o.n || 7, hor = o.dir !== "h", size = (hor ? C.W : C.H) / n;
     var grad = "linear-gradient(" + (hor ? "90deg" : "180deg") + ", #000 var(--tk-p), transparent var(--tk-p))";
     set(B.cam, { "--tk-p": "0%", webkitMaskImage: grad, maskImage: grad, webkitMaskSize: hor ? size + "px 100%" : "100% " + size + "px", maskSize: hor ? size + "px 100%" : "100% " + size + "px" }, t);
@@ -211,48 +221,36 @@
     set(B.cam, { webkitMaskImage: "none", maskImage: "none" }, t + d);
   });
 
-  T("bands", { d: 0.7, top: "a", sfx: "whoosh", sfxAt: 0.4, energy: 3 }, function (A, B, o, t, d) {
-    // the outgoing frame splits into horizontal bands that fly off in alternating directions
-    var n = o.n || 5, src = A.cam, host = A.shot, bands = [];
-    for (var i = 0; i < n; i++) {
-      var c = src.cloneNode(true); c.removeAttribute("id"); c.style.clipPath = "inset(" + (i * 100 / n) + "% 0 " + (100 - (i + 1) * 100 / n) + "% 0)";
-      c.style.opacity = 0; host.appendChild(c); bands.push(c);
-    }
-    set(bands, { opacity: 1 }, t); set(src, { opacity: 0 }, t);
-    bands.forEach(function (b, i) { ft(b, { x: 0 }, { x: (i % 2 ? 1 : -1) * C.W * 1.1, duration: d * 0.8, ease: "power4.in" }, t + i * d * 0.04); });
-    ft(B.cam, { scale: 1.12 }, { scale: 1, duration: d, ease: "power3.out" }, t);
-  });
-
-  T("dip", { d: 0.6, top: "b", sfx: "none", sfxAt: 0.5, energy: 0 }, function (A, B, o, t, d) {
+  T("dip", 0.6, function (A, B, o, t, d) {
     var k = $("#tk-black"); set(k, { background: o.color || "#000000" }, t);
     ft(k, { opacity: 0 }, { opacity: 1, duration: d / 2, ease: "none" }, t);
     ft(k, { opacity: 1 }, { opacity: 0, duration: d / 2, ease: "none" }, t + d / 2);
     set(B.cam, { opacity: 0 }, t); set(B.cam, { opacity: 1 }, t + d / 2);
   });
 
-  T("flash", { d: 0.36, top: "b", sfx: "hit", sfxAt: 0.3, energy: 3 }, function (A, B, o, t, d) {
+  T("flash", 0.36, function (A, B, o, t, d) {
     // a blink to black: three judge rounds read a white flash between shots as a cheap preset
-    var f = $("#tk-flash"); set(f, { background: o.color || "#000000" }, t);
+    var f = $(o.color ? "#tk-flash" : "#tk-black"); set(f, { background: o.color || "#000000" }, t);
     ft(f, { opacity: 0 }, { opacity: o.peak || 0.95, duration: d * 0.3, ease: "power2.in" }, t);
     ft(f, { opacity: o.peak || 0.95 }, { opacity: 0, duration: d * 0.7, ease: "power2.out" }, t + d * 0.3);
     ft(A.cam, { scale: 1 }, { scale: 1.04, duration: d * 0.3, ease: "power2.in" }, t);
     set(B.cam, { opacity: 0 }, t); set(B.cam, { opacity: 1 }, t + d * 0.3);
   });
 
-  T("dissolve", { d: 0.8, top: "b", sfx: "none", sfxAt: 0.5, energy: 0 }, function (A, B, o, t, d) {
+  T("dissolve", 0.8, function (A, B, o, t, d) {
     ft(B.cam, { opacity: 0, filter: "blur(16px)" }, { opacity: 1, filter: "blur(0px)", duration: d, ease: "power2.out" }, t);
     ft(A.cam, { filter: "blur(0px)" }, { filter: "blur(10px)", duration: d, ease: "power2.in" }, t);
     set(B.cam, { filter: "none" }, t + d);
   });
 
-  T("spin", { d: 0.55, top: "b", sfx: "whoosh", sfxAt: 0.5, energy: 3 }, function (A, B, o, t, d) {
+  T("spin", 0.55, function (A, B, o, t, d) {
     var deg = o.deg || 28;
     ft(A.cam, { rotation: 0, scale: 1, filter: "blur(0px)", opacity: 1 }, { rotation: deg, scale: 1.6, filter: "blur(16px)", opacity: 0, duration: d * 0.6, ease: "power3.in" }, t);
     set(B.cam, { opacity: 0 }, t);
     ft(B.cam, { rotation: -deg, scale: 1.6, filter: "blur(16px)", opacity: 0 }, { rotation: 0, scale: 1, filter: "blur(0px)", opacity: 1, duration: d * 0.6, ease: "power3.out" }, t + d * 0.4);
   });
 
-  T("stretch", { d: 0.4, top: "b", sfx: "whoosh", sfxAt: 0.5, energy: 3 }, function (A, B, o, t, d) {
+  T("stretch", 0.4, function (A, B, o, t, d) {
     var p = o.axis === "y" ? "scaleY" : "scaleX", a0 = { opacity: 1, filter: "blur(0px)" }, a1 = { opacity: 0, filter: "blur(18px)", duration: d / 2, ease: "power4.in" };
     a0[p] = 1; a1[p] = 2.8;
     ft(A.cam, a0, a1, t);
@@ -260,7 +258,7 @@
     set(B.cam, { opacity: 0 }, t); ft(B.cam, b0, b1, t + d * 0.4);
   });
 
-  T("glitch", { d: 0.34, top: "b", sfx: "glitch", sfxAt: 0.1, energy: 3 }, function (A, B, o, t, d) {
+  T("glitch", 0.34, function (A, B, o, t, d) {
     var r = rng((o.seed || C.seed) + Math.round(t * 100)), steps = Math.max(4, Math.round(d * 30)), scan = $("#tk-scan");
     for (var i = 0; i < steps; i++) {
       var tt = t + i / 30, showB = r() < (i / steps) * 1.3, top = Math.round(r() * 80), h = Math.round(8 + r() * 30);
@@ -271,21 +269,7 @@
     set(B.cam, { opacity: 1, x: 0, clipPath: "none", filter: "none" }, t + d); set(scan, { opacity: 0 }, t + d);
   });
 
-  T("burn", { d: 0.9, top: "b", sfx: "swell", sfxAt: 0.5, energy: 1 }, function (A, B, o, t, d) {
-    var bu = $("#tk-burn"), col = o.color || "#FF8A3D";
-    set(bu, { background: "radial-gradient(circle at " + (o.x || 18) + "% " + (o.y || 30) + "%, #fff 0%, " + rgba(col, 0.95) + " 18%, " + rgba(col, 0.4) + " 42%, transparent 70%)" }, t);
-    ft(bu, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1.6, duration: d * 0.5, ease: "power2.in" }, t);
-    ft(bu, { opacity: 1 }, { opacity: 0, duration: d * 0.5, ease: "power2.out" }, t + d * 0.5);
-    set(B.cam, { opacity: 0 }, t); set(B.cam, { opacity: 1 }, t + d * 0.45);
-  });
-
-  T("leak", { d: 0.9, top: "b", sfx: "swell", sfxAt: 0.5, energy: 1 }, function (A, B, o, t, d) {
-    TK.fx.leak({ t: t, d: d, color: o.color, peak: 1 });
-    set(B.cam, { opacity: 0 }, t);
-    ft(B.cam, { opacity: 0 }, { opacity: 1, duration: d * 0.5, ease: "none" }, t + d * 0.25);
-  });
-
-  T("typeMask", { d: 0.9, top: "b", sfx: "whoosh", sfxAt: 0.7, energy: 3 }, function (A, B, o, t, d) {
+  T("typeMask", 0.9, function (A, B, o, t, d) {
     // B's picture seen through one word; the letters grow until they fill the frame, then B takes over at 1:1
     var src = B.plate && B.plate.tagName === "IMG" ? B.plate.getAttribute("src") : null;
     if (!src) return TK.trans.zoomThrough(A.shot, B.shot, { t: t, d: Math.min(d, 0.55) });
@@ -302,7 +286,7 @@
     set(B.cam, { opacity: 1 }, t + d); set(w, { opacity: 0 }, t + d);
   });
 
-  T("cardOut", { d: 0.8, top: "a", sfx: "whoosh", sfxAt: 0.6, energy: 2 }, function (A, B, o, t, d) {
+  T("cardOut", 0.8, function (A, B, o, t, d) {
     ft(A.cam, { scale: 1, borderRadius: 0, y: 0 }, { scale: 0.62, borderRadius: 56, duration: d * 0.55, ease: "power3.inOut" }, t);
     ft(A.cam, { y: 0 }, { y: -C.H * 1.05, duration: d * 0.45, ease: "power3.in" }, t + d * 0.55);
     set(A.cam, { overflow: "hidden" }, t);
@@ -333,11 +317,6 @@
     var P = parts(s), r = rng(C.seed + Math.round(o.t * 97)), n = Math.max(3, Math.round((o.d || 0.3) * 30)), amp = o.amp || 14;
     for (var i = 0; i < n; i++) { var k = 1 - i / n; set(P.rig, { x: (r() - 0.5) * 2 * amp * k, y: (r() - 0.5) * 2 * amp * k, rotation: (r() - 0.5) * 1.2 * k }, o.t + i / 30); }
     set(P.rig, { x: 0, y: 0, rotation: 0 }, o.t + n / 30);
-  };
-  TK.rig.handheld = function (s, o) {
-    var P = parts(s), r = rng(C.seed + 5), step = 0.5, amp = o.amp || 5, t = o.t, end = o.t + o.d, x0 = 0, y0 = 0;
-    while (t < end - 0.01) { var x1 = (r() - 0.5) * 2 * amp, y1 = (r() - 0.5) * 2 * amp, dd = Math.min(step, end - t);
-      ft(P.rig, { x: x0, y: y0 }, { x: x1, y: y1, duration: dd, ease: "sine.inOut" }, t); x0 = x1; y0 = y1; t += dd; }
   };
 
   // ======================= KINETIC TYPE =======================
@@ -400,13 +379,6 @@
     ft(f, { opacity: 0 }, { opacity: o.peak || 0.35, duration: (o.d || 0.25) * 0.25, ease: "power2.in" }, o.t);
     ft(f, { opacity: o.peak || 0.7 }, { opacity: 0, duration: (o.d || 0.25) * 0.75, ease: "power2.out" }, o.t + (o.d || 0.25) * 0.25); };
   TK.fx.strobe = function (o) { var f = $("#tk-flash"); set(f, { background: o.color || "#FFFFFF" }, o.t); for (var i = 0; i < (o.n || 4); i++) { set(f, { opacity: o.peak || 0.8 }, o.t + i * (o.gap || 0.09)); set(f, { opacity: 0 }, o.t + i * (o.gap || 0.09) + 1 / 30); } };
-  TK.fx.leak = function (o) {
-    var lk = $("#tk-leak"), col = o.color || C.accent, d = o.d || 1.4, fromLeft = o.from !== "right";
-    set(lk, { background: "radial-gradient(ellipse 60% 45% at 50% 50%, " + rgba(col, 0.95) + " 0%, " + rgba(col, 0.45) + " 35%, transparent 70%), radial-gradient(ellipse 30% 25% at 62% 44%, rgba(255,240,220,0.85) 0%, transparent 70%)" }, o.t);
-    ft(lk, { x: fromLeft ? -C.W * 0.6 : C.W * 0.6, scale: 1.4 }, { x: fromLeft ? C.W * 0.6 : -C.W * 0.6, scale: 1.8, duration: d, ease: "sine.inOut" }, o.t);
-    ft(lk, { opacity: 0 }, { opacity: o.peak || 0.75, duration: d * 0.45, ease: "power2.in" }, o.t);
-    ft(lk, { opacity: o.peak || 0.75 }, { opacity: 0, duration: d * 0.55, ease: "power2.out" }, o.t + d * 0.45);
-  };
   TK.fx.streak = function (o) {
     var s = $("#tk-streak"), col = o.color || "#9fd4ff", y = o.y == null ? C.H * 0.5 : o.y;
     set(s, { background: "radial-gradient(ellipse 50% 1.2% at 50% " + (y / C.H * 100) + "%, rgba(255,255,255,0.95) 0%, " + rgba(col, 0.6) + " 40%, transparent 100%), radial-gradient(ellipse 8% 4% at 50% " + (y / C.H * 100) + "%, rgba(255,255,255,0.9), transparent 70%)" }, o.t);
@@ -416,19 +388,6 @@
   TK.fx.letterbox = function (o) { var h = o.h || Math.round(C.H * 0.11);
     ft([$("#tk-bar-t"), $("#tk-bar-b")], { height: o.open ? h : 0 }, { height: o.open ? 0 : h, duration: o.d || 0.6, ease: "power3.inOut" }, o.t); };
   TK.fx.tint = function (o) { var g2 = $("#tk-grade"); set(g2, { background: o.color, opacity: o.level == null ? 0.45 : o.level }, 0); };
-  TK.fx.scan = function (o) { set($("#tk-scan"), { opacity: o.level == null ? 0.35 : o.level }, o.t || 0); };
-  TK.fx.bokeh = function (o) {
-    var r = rng(C.seed + 33), n = o.n || 14, host = o.parent ? $(o.parent) : R, col = o.color || C.accent;
-    for (var i = 0; i < n; i++) {
-      var b = document.createElement("div"), sz = 30 + r() * 140; b.className = "tk-bokeh";
-      b.style.cssText += ";width:" + sz + "px;height:" + sz + "px;left:" + (r() * C.W) + "px;top:" + (r() * C.H) + "px;background:radial-gradient(circle," + rgba(col, 0.55) + " 0%," + rgba(col, 0.18) + " 55%,transparent 72%);z-index:" + (o.z || 55);
-      host.appendChild(b);
-      var a0 = o.t + r() * 0.6, dd = o.d - (a0 - o.t);
-      ft(b, { opacity: 0, x: 0, y: 0 }, { opacity: 0.35 + r() * 0.5, duration: 0.6, ease: "power2.out" }, a0);
-      ft(b, { x: 0, y: 0 }, { x: (r() - 0.5) * 160, y: -40 - r() * 160, duration: Math.max(0.3, dd), ease: "none" }, a0);
-      ft(b, { opacity: 0.6 }, { opacity: 0, duration: 0.4, ease: "power2.in" }, o.t + o.d - 0.4);
-    }
-  };
 
   // ======================= END CARDS =======================
   // card: an element with children .ec-brand, .ec-date, .ec-line, .ec-ring (any may be missing)

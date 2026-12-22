@@ -30,7 +30,7 @@ RELEASE with no product assets is not possible honestly: say so and offer PRE-RE
 ## Defaults when nobody answers
 
 - Mode: with product photos and a date, RELEASE (the whole product shown once, late). PRE-RELEASE only when the person says the product is secret.
-- With pictures or video: the composer (`scripts/build.py`, 9:16, 20 s). Without: the fallback ladder in `assets.md`; the last rung is `templates/vertical-15s` (PRE-RELEASE, 15 s, type and shapes only).
+- With pictures or video of the real product: the film engine (`scripts/film.py`, 9:16, 30 s). For 16:9, or a product that must stay hidden: the composer (`scripts/build.py`, 20 s). Without pictures: the fallback ladder in `assets.md`; the last rung is `templates/vertical-15s` (PRE-RELEASE, 15 s, type and shapes only).
 - Name set in type (Inter 700, letter-spaced caps), colours: ground `#07080A`, ink `#EDEDE8`, one accent picked from the product's world (and named in the note).
 - Date: "Coming soon" instead of inventing a date. A partial date ("06.06") is shown exactly as given: never add a year. Ambiguous (DD.MM vs MM.DD) or past dates: keep as given, flag in the delivery note.
 - Call to action: none unless given. Delete the template's `#end-cta` element rather than inventing one.

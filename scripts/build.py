@@ -41,13 +41,15 @@ SIZES = {"9:16": {"fill": 640, "xxl": 300, "xl": 220, "l": 160, "m": 110, "s": 6
 # transition metadata mirrored from teaser-kit.js (d: default length, peak: fraction of d where the cut reads)
 TRANS = {"cut": (0, 0), "whip": (0.42, 0.5), "push": (0.6, 0.5), "cover": (0.7, 0.55), "zoomThrough": (0.55, 0.45),
          "pullBack": (0.6, 0.5), "iris": (0.7, 0.35), "wipe": (0.6, 0.5), "slant": (0.65, 0.5), "doors": (0.7, 0.5),
-         "shutter": (0.6, 0.5), "bands": (0.7, 0.4), "dip": (0.6, 0.5), "flash": (0.36, 0.3), "dissolve": (0.8, 0.5),
-         "spin": (0.55, 0.5), "stretch": (0.4, 0.45), "glitch": (0.34, 0.5), "burn": (0.9, 0.45), "leak": (0.9, 0.5),
+         "shutter": (0.6, 0.5), "dip": (0.6, 0.5), "flash": (0.36, 0.3), "dissolve": (0.8, 0.5),
+         "spin": (0.55, 0.5), "stretch": (0.4, 0.45), "glitch": (0.34, 0.5),
          "typeMask": (0.9, 0.95), "cardOut": (0.8, 0.6)}
-TOP_A = {"pullBack", "bands", "cardOut"}
+PIC = ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a")
+TOP_A = {"pullBack", "cardOut"}
+PICTURES, VIDEOS = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".svg"], [".mp4", ".mov", ".webm", ".m4v"]
 TRANS_SFX = {"whip": "whoosh", "push": "whoosh", "cover": "whoosh", "zoomThrough": "whoosh", "pullBack": "whoosh",
-             "iris": "whoosh", "wipe": "swish", "slant": "swish", "doors": "whoosh", "shutter": "tick", "bands": "whoosh",
-             "flash": "impact", "spin": "whoosh", "stretch": "swish", "glitch": "glitch", "burn": "swell", "leak": "swell",
+             "iris": "whoosh", "wipe": "swish", "slant": "swish", "doors": "whoosh", "shutter": "tick",
+             "flash": "impact", "spin": "whoosh", "stretch": "swish", "glitch": "glitch",
              "typeMask": "whoosh", "cardOut": "whoosh", "cut": None, "dip": None, "dissolve": None}
 
 
@@ -74,10 +76,10 @@ def pick(v, rnd):
 
 def probe_size(path):
     try:
-        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
-                              "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
-        w, h = out.split("\n")[0].split(",")[:2]
-        return int(w), int(h)
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation",
+                              "-of", "csv=p=0", path], capture_output=True, text=True, errors="replace").stdout.split("\n")[0]
+        w, h, *turn = [int(float(x)) for x in out.split(",") if x.strip()]
+        return (h, w) if turn and turn[0] % 180 else (w, h)  # a phone stores an upright film lying down, with a turn flag
     except Exception:
         return None
 
@@ -90,7 +92,7 @@ def luma(path, at=0.0):
     if (path, at) not in _luma:
         try:
             log = subprocess.run(["ffmpeg", "-hide_banner", "-ss", "%.2f" % at, "-i", path, "-frames:v", "1", "-vf",
-                                  "scale=64:-1,signalstats,metadata=print:key=lavfi.signalstats.YAVG", "-f", "null", "-"],
+                                  "scale=64:-1,format=yuv420p,signalstats,metadata=print:key=lavfi.signalstats.YAVG", "-f", "null", "-"],
                                  capture_output=True, text=True).stderr
             m = re.findall(r"YAVG=([0-9.]+)", log)
             _luma[(path, at)] = float(m[0]) if m else None
@@ -154,23 +156,35 @@ def main():
         die("no style %r in bank/styles (python3 build.py --list)" % spec["style"])
     st = load(style_path)
     fmt = spec.get("format", "9:16")
+    if fmt not in FORMATS:
+        die("format must be one of %s" % ", ".join(FORMATS))
     F, SZ = FORMATS[fmt], SIZES[fmt]
     W, H = F["W"], F["H"]
+    PW, PH = (H * 3 // 4, H) if H > W else (W, W * 3 // 4)  # a picture is laid out larger than the frame, so the camera has room (.plate in teaser-kit.css)
     length = float(spec.get("length", 20))
     if not 10 <= length <= 24:
         die("length must be 10-24 s (the bank's music beds are 24 s)")
     look, typ = st.get("look", {}), st.get("type", {})
-    accent = spec.get("accent") or look.get("accent") or "#FF7A2F"
+    accent = look.get("accent") or spec.get("accent") or "#FF7A2F"  # a style that owns its accent keeps it
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+        die("accent must look like #FF7A2F, not %r" % accent)
     ground = look.get("ground", "#050506")
     ink = look.get("ink", "#EDEDE8")
-    copy = dict(spec.get("copy", {}))
-    copy.setdefault("brand", spec.get("brand", ""))
-    copy.setdefault("date", spec.get("date", ""))
+    copy = {k: str(v) for k, v in {"brand": spec.get("brand"), "date": spec.get("date"), **spec.get("copy", {})}.items() if v}
+    if not copy.get("brand") and not spec.get("assets", {}).get("logo"):
+        die('the brief needs "brand", or a "logo" in assets')
+    for k in spec.get("assets", {}):
+        if k not in PIC + ("logo",):
+            print("warning: asset %r is not a slot, it is not used; the slots are %s, logo" % (k, ", ".join(PIC)))
     amod = {k: (v if isinstance(v, dict) else {}) for k, v in spec.get("assets", {}).items() if v}
     assets = {k: os.path.join(base, v["src"] if isinstance(v, dict) else v) for k, v in spec.get("assets", {}).items() if v}
     for k, p in assets.items():
         if not os.path.exists(p):
             die("asset %s not found: %s" % (k, p))
+        if os.path.splitext(p)[1].lower() not in PICTURES + VIDEOS:  # it gets copied into a page a browser opens: pictures and video only
+            die("asset %s: %s is not a picture (%s) or a video (%s)" % (k, p, " ".join(PICTURES), " ".join(VIDEOS)))
+        if not p.lower().endswith(".svg") and not probe_size(p):
+            die("asset %s: ffprobe cannot read %s" % (k, p))
 
     # ---------- music and beat grid ----------
     tracks = bank_index("music")
@@ -182,7 +196,7 @@ def main():
         scored = sorted(tracks, key=lambda t: (-len(want & set(t.get("mood", []))), t.get("beat_reliable") is False, t.get("energy") != energy, t["id"]))
         if scored:
             cands = [t for t in scored if len(want & set(t.get("mood", []))) == len(want & set(scored[0].get("mood", [])))]
-            track = cands[seed % len(cands)]
+            track = cands[(seed - 1) % len(cands)]
     elif mus and not os.path.exists(os.path.join(base, mus)):
         track = next((t for t in tracks if t["id"] == mus), None)
         if not track:
@@ -199,7 +213,7 @@ def main():
     beats = []
     if beats_file and os.path.exists(beats_file):
         b = load(beats_file)
-        beats = [x["time"] if isinstance(x, dict) else float(x) for x in b.get("beats", [])]
+        beats = [x["time"] if isinstance(x, dict) else float(x) for x in b.get("beats") or b.get("onsets", [])]       # a track without a steady beat lists its strokes
     if len(beats) < 8:  # no usable grid: a steady 120 bpm grid keeps cuts even
         beats = [i * 0.5 for i in range(int(length * 2) + 1)]
 
@@ -207,16 +221,23 @@ def main():
     end_hold = max(float(st.get("end", {}).get("hold", 2.6)), 2.0 + 1.4)  # qa wants >= 2 s on the last card
     body_end = length - end_hold
     seq = [s for s in st["sequence"] if not s.get("needs") or all(n in assets or n in copy and copy[n] for n in s["needs"])]
-    seq = [s for s in seq if s.get("slot", "solid").split(":")[0] not in ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a")
-           or s["slot"].split(":")[0] in assets or s.get("fallback")]
-    PIC = ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a")
+    have = [k for k in PIC if k in assets]
+    if not have:
+        print("warning: no pictures: only the type cards are left")
+
+    def source(s):
+        """what a shot shows: its slot, else its fallback, whichever has a picture behind it; None drops the shot"""
+        for sl in (s.get("slot", "solid:ground"), s.get("fallback")):
+            k = (sl or "").split(":")
+            if k[0] == "blur" and have:
+                return sl if k[1] in assets else "blur:" + have[0]
+            if sl and k[0] != "blur" and (k[0] not in PIC or k[0] in assets):
+                return sl
+    seq = [dict(s, slot=source(s)) for s in seq if source(s)]
 
     def pic_key(s):
-        sl = s.get("slot", "solid:ground")
-        if sl.split(":")[0] in PIC and sl.split(":")[0] not in assets:
-            sl = s.get("fallback", "solid:ground")
-        k = sl.split(":")
-        return sl if k[0] == "blur" else k[0] if k[0] in PIC else None
+        k = s["slot"].split(":")
+        return s["slot"] if k[0] == "blur" else k[0] if k[0] in PIC else None
 
     # A picture shows at most twice, the second time at a new framing; the last use keeps its native frame.
     # A small pack spread over many shots read as "the same three renders on loop"; the dropped shots'
@@ -231,17 +252,21 @@ def main():
             seen[k] = n + 1
         keep.append(dict(s, _reframe=bool(k and n == 1)))
     seq = keep[::-1]
+    if not seq:
+        die("no shot of style %s can be made from these pictures: send more, or take another style" % spec["style"])
+    lines = [t for s in seq for t in (s["text"] if isinstance(s.get("text"), list) else [s["text"]] if s.get("text") else [])]
+    lost = [k for k in ("hook", "word", "tag", "line") if copy.get(k) and k not in [t["role"] for t in lines] and not (k == "line" and st.get("end", {}).get("show_line"))]
+    if lost:
+        print("warning: not on screen: %s. The shots that carry it need pictures this pack does not have, or the style has no place for it" % ", ".join(lost))
     units = [float(s.get("units", 1)) for s in seq]
     total_u = sum(units)
     # cut times: proportional targets snapped to the nearest beat, never closer than 0.45 s
     cuts, acc = [0.0], 0.0
-    for u in units[:-1]:
+    for i, u in enumerate(units[:-1]):
         acc += u
         target = acc / total_u * body_end
-        snapped = min(beats, key=lambda b: abs(b - target))
-        if snapped < cuts[-1] + 0.45 or snapped > body_end - 0.45:
-            snapped = target
-        cuts.append(round(snapped, 3))
+        lo, hi = cuts[-1] + 0.45, body_end - 0.45 * (len(units) - 1 - i)
+        cuts.append(round(min([b for b in beats if lo <= b <= hi], key=lambda b: abs(b - target), default=max(lo, min(target, hi))), 3))
     end_t = min(beats, key=lambda b: abs(b - body_end))
     if not (cuts[-1] + 0.8 < end_t < length - 1.8):
         end_t = body_end
@@ -250,8 +275,7 @@ def main():
     # ---------- shots ----------
     def tname(s, i):
         tn = "cut" if i == 0 else pick(s.get("in", "cut"), rnd)
-        # blind review: light-leak and film-burn wipes read as stock overlays; a dissolve or a dip carries the same mood
-        return {"leak": "dissolve", "burn": "dissolve"}.get(tn, tn)
+        return tn if tn in TRANS else die('style %s: no transition "%s"; use one of %s' % (spec["style"], tn, ", ".join(TRANS)))
 
     plan = []
     for i, s in enumerate(seq):
@@ -280,8 +304,8 @@ def main():
             return None
         src = assets[key]
         if src not in copied:  # one copy per source file, however many slots use it
-            ext = os.path.splitext(src)[1].lower() or ".jpg"
-            sub = "clip" if ext in (".mp4", ".mov", ".webm", ".m4v") else "img"
+            ext = os.path.splitext(src)[1].lower()
+            sub = "clip" if ext in VIDEOS else "img"
             os.makedirs(os.path.join(out, "assets", sub), exist_ok=True)
             dst = "assets/%s/%s%s" % (sub, key, ext)
             shutil.copy(src, os.path.join(out, dst))
@@ -301,32 +325,38 @@ def main():
 
     reframe = [False]
 
-    def vcrop(key, size):
-        """crop a video slot to the frame's aspect around its focus, at its zoom, into its own file; returns the src"""
+    def footage(key, size, i, dur):
+        """a video slot for shot i: (src, the second it starts at). Zoom, focus or a clip shorter than the shot need a file of their own: cut out, and held on its last picture"""
+        path, start = assets[key], float(amod.get(key, {}).get("from", 0))
+        runs = probe_dur(path) or start + dur
+        start = max(0.0, min(start, runs - dur))
+        short = runs - start < dur - 0.04
+        if short:
+            print("warning: %s runs %.1f s but its shot %.1f s: its last picture is held. Send a longer clip" % (key, runs, dur))
         m = amod.get(key, {})
         z, (fx, fy) = float(m.get("zoom", 1)), m.get("focus", [50, 50])
         if reframe[0]:  # tighter only while the total enlargement stays under 2x (past that it reads soft)
-            z = max(z, min(z * 1.6, 2.0 / max(W / size[0], H / size[1])))
-        if z <= 1 and "focus" not in m:
-            return None
+            z = max(z, min(z * 1.6, 2.0 / max(PW / size[0], PH / size[1])))
+        if z <= 1 and "focus" not in m and not short:
+            return asset(key), start
         sw, sh = size
-        cw, ch = (sh * W / H, sh) if sw / sh > W / H else (sw, sw * H / W)
+        cw, ch = (sh * PW / PH, sh) if sw / sh > PW / PH else (sw, sw * PH / PW)
         cw, ch = cw / max(z, 1), ch / max(z, 1)
         x, y = (sw - cw) * float(fx) / 100, (sh - ch) * float(fy) / 100
-        name = "assets/clip/%s-%d-%d-%d-%d.mp4" % (key, cw, ch, x, y)
-        if not os.path.exists(os.path.join(out, name)):
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", assets[key], "-an", "-vf",
-                            "crop=%d:%d:%d:%d,scale=%d:%d" % (int(cw) // 2 * 2, int(ch) // 2 * 2, x, y, W, H),
-                            "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-pix_fmt", "yuv420p", os.path.join(out, name)], check=True)
-        return name
+        name = "assets/clip/s%d-%s.mp4" % (i, key)
+        os.makedirs(os.path.join(out, "assets", "clip"), exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "%.3f" % start, "-t", "%.3f" % (dur + 0.1), "-i", path, "-an", "-vf",
+                        "crop=%d:%d:%d:%d,scale=%d:%d,tpad=stop_mode=clone:stop_duration=%.2f" % (int(cw) // 2 * 2, int(ch) // 2 * 2, x, y, PW, PH, dur), "-t", "%.3f" % (dur + 0.1),
+                        "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-pix_fmt", "yuv420p", os.path.join(out, name)], check=True)
+        return name, 0.0
 
     def crop_css(key, size=None):
         """zoom and focus of a slot as object-view-box / object-position (no transform: camera moves own that)"""
         m = amod.get(key, {})
-        z, (fx, fy) = float(m.get("zoom", 1)), m.get("focus", [50, 50])
+        z, (fx, fy) = float(m.get("zoom", 1)), [float(x) for x in m.get("focus", [50, 50])]
         if reframe[0]:
             # second use of a picture: up to 1.6x tighter, but never past 2x total enlargement (judges read that as soft)
-            room = 2.0 / max(W / size[0], H / size[1]) if size else z
+            room = 2.0 / max(PW / size[0], PH / size[1]) if size else z
             z = max(z, min(z * 1.6, room))
         if z > 1:
             k = 1 - 1 / z
@@ -351,14 +381,11 @@ def main():
         blur = kind == "blur"
         key = slot.split(":")[1] if blur else kind
         src = asset(key)
-        if not src:
-            return '<div class="solid" style="background:%s"></div>' % ground, False, None
         is_video = src.startswith("assets/clip/")
-        size = probe_size(assets[key]) or (1, 1)
-        up = max(W / size[0], H / size[1]) * max(1.0, float(amod.get(key, {}).get("zoom", 1)))
+        size = probe_size(assets[key]) or (PW, PH)
+        up = max(PW / size[0], PH / size[1]) * max(1.0, float(amod.get(key, {}).get("zoom", 1)))
         if up > 2.0 and key not in soft:  # past 2x a picture turns visibly soft (3-7x reads as mush)
             soft[key] = up
-        cls = "plate" + (" cover-34" if size[0] >= size[1] and H > W and not is_video else "")
         f, spot[0] = filt, float(look.get("spot", 0))
         y = luma(assets[key], float(amod.get(key, {}).get("from", 0))) if look.get("auto_grade", True) else None
         if y is not None:
@@ -379,12 +406,10 @@ def main():
         f = f + (" blur(18px) brightness(0.55)" if blur else "")
         css = ("filter:%s;" % f.strip() if f.strip() else "") + crop_css(key, size)
         if is_video:
-            cut = vcrop(key, size)
-            if cut:
-                src, css = cut, ("filter:%s;" % f.strip() if f.strip() else "")
-            vinfo[0] = {"style": css, "from": float(amod.get(key, {}).get("from", 0)), "key": key}
+            src, start = footage(key, size, i, plan[i]["t_out"] - plan[i]["t_in"])
+            vinfo[0] = {"style": "filter:%s;" % f.strip() if f.strip() else "", "from": start}
             return "", True, src
-        return '<img class="%s" src="%s"%s>' % (cls, src, ' style="%s"' % css if css else ""), False, None
+        return '<img class="plate" src="%s"%s>' % (src, ' style="%s"' % css if css else ""), False, None
 
     disp, body, mono = typ.get("display", {}), typ.get("body", {}), typ.get("mono", {})
     roles = st.get("roles", {})
@@ -420,9 +445,7 @@ def main():
         if p["trans"] in TOP_A and i:
             z = plan[i - 1]["z"] - 1
         p["z"] = z
-        slot = s.get("slot", "solid:ground")
-        if slot.split(":")[0] in ("detail-a", "detail-b", "hero", "alt", "silhouette", "clip-a") and slot.split(":")[0] not in assets:
-            slot = s.get("fallback", "solid:ground")
+        slot = s["slot"]
         filt = s.get("filter", look.get("plate_filter", ""))
         spot[0], reframe[0] = 0.0, s.get("_reframe", False)
         inner, is_vid, vsrc = plate_html(slot, filt, i)
@@ -430,6 +453,8 @@ def main():
         texts = []
         for k, tx in enumerate(s.get("text", []) if isinstance(s.get("text"), list) else ([s["text"]] if s.get("text") else [])):
             txt = copy.get(tx["role"], tx.get("literal", ""))
+            if isinstance(tx.get("pos"), (int, float)):  # the styles count in a frame 1920 high
+                tx = dict(tx, pos=tx["pos"] * H / 1920)
             if tx["role"] == "word" and not txt:
                 continue
             if tx.get("stack") and " " in txt.strip():
@@ -475,11 +500,10 @@ def main():
                               % (top, hgt, deg, rgba, rgba)) + texts_html
         if is_vid:
             vi = vinfo[0]
-            vdur = round(min(dur, (probe_dur(assets[vi["key"]]) or dur + vi["from"]) - vi["from"]), 3)
             shots_html.append('  <div id="%s" class="shot vshot" style="z-index:%d"><div class="cam"><div class="rig">\n'
                               '    <video id="v%d" class="plate clip" src="%s" style="%s" data-start="%.3f" data-media-start="%.3f" data-duration="%.3f" data-track-index="%d" muted playsinline></video></div>\n'
                               '    <div id="o%d" class="clip" data-start="%.3f" data-duration="%.3f" data-track-index="%d">%s</div></div></div>'
-                              % (sid, z, i, vsrc, vi["style"], p["t_in"], vi["from"], vdur, 40 + i % 2, i, p["t_in"], dur, 20 + i % 2, spot_html + texts_html))
+                              % (sid, z, i, vsrc, vi["style"], p["t_in"], vi["from"], dur, 40 + i % 2, i, p["t_in"], dur, 20 + i % 2, spot_html + texts_html))
         else:
             shots_html.append('  <div id="%s" class="shot clip" data-start="%.3f" data-duration="%.3f" data-track-index="%d" style="z-index:%d">\n'
                               '    <div class="cam"><div class="rig">%s</div>%s%s</div></div>' % (sid, p["t_in"], dur, 1 + i % 2, z, inner, spot_html, texts_html))
@@ -519,8 +543,6 @@ def main():
                 js.append("TK.rig.%s(\"#%s\", %s);" % (name, sid, json.dumps(dict(extra, t=ft))))
                 if name == "punch":
                     sfx_events.append(("impact", ft, 0.5))
-            elif name in ("bokeh", "leak"):
-                continue  # blind review: stock bokeh and light leaks read as a cheap template; kept out on purpose
             elif name in ("streak", "strobe", "flash"):
                 o = {"t": ft}
                 if name == "streak":
@@ -585,7 +607,7 @@ def main():
     js.append("TK.end.%s(\"#end\", {\"t\": %.3f});" % (end_fn, end_t + 0.05))
     # logo hold by length (measured 1.0-3.6 s): the info card before it keeps moving, the brand alone after it holds still
     logo_t, logo_cut = round(length - 2.0, 3), None
-    if logo_t > end_t + 1.2 and (copy.get("date") or en.get("line", True)):
+    if logo_t > end_t + 1.2 and (en.get("line", True) or en.get("ring") or copy.get("line") and en.get("show_line")):  # only when something leaves the card
         logo_cut = logo_t
         js.append("TK.endCut(\"#end\", {\"from\": %.3f, \"t\": %.3f});" % (end_t, logo_t))
     ek = en.get("sfx", "impact")  # a riser or swell builds into the hush; a hit lands with the card
@@ -599,7 +621,11 @@ def main():
         # music drops out 0.35 s before the end card (brand teasers go quiet, then one hit lands with the card);
         # cut to length with an 80 ms fade so the stop does not click and the clip equals its file
         mstop = round(end_t - 0.35 if st.get("music", {}).get("stop", "at_end") == "at_end" else length, 3)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", music_file, "-t", "%.3f" % mstop, "-af", "afade=t=out:st=%.3f:d=0.08" % (mstop - 0.08),
+        runs = probe_dur(music_file) or mstop
+        if runs < mstop:
+            print("warning: the music ends at %.1f s, the film goes on in silence until %.1f s: take a longer track" % (runs, mstop))
+            mstop = round(runs, 3)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", music_file, "-vn", "-t", "%.3f" % mstop, "-af", "afade=t=out:st=%.3f:d=0.08" % (mstop - 0.08),
                         "-c:a", "aac", "-b:a", "160k", os.path.join(out, "assets", "audio", "music.m4a")], check=True)
         audio_html.append('  <audio id="music" class="clip" src="assets/audio/music.m4a" data-start="0" data-duration="%.3f" data-volume="%s" data-track-index="10"></audio>'
                           % (mstop, st.get("music", {}).get("volume", 1)))
@@ -670,7 +696,7 @@ def main():
 """ % {"style": st["id"], "seed": seed, "res": "portrait" if H > W else "landscape", "W": W, "H": H, "ground": ground, "ink": ink,
        "body_font": font_css(body.get("family", "Inter")), "disp_font": font_css(disp.get("family", "Inter")), "disp_w": disp.get("weight", 900),
        "font_rules": font_rules, "css": "\n".join(css_extra), "len": length, "shots": "\n".join(shots_html), "audio": "\n".join(audio_html),
-       "init": json.dumps(init), "groups": json.dumps(groups), "families": json.dumps(sorted(fonts)), "fx": "\n  ".join(fx_js), "js": "\n  ".join(js)}
+       "init": json.dumps(init), "groups": json.dumps(groups), "families": json.dumps(sorted(fonts)), "fx": "\n  ".join(fx_js), "js": "\n  ".join(js).replace("</", "<\\/")}
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)
     with open(os.path.join(out, "hyperframes.json"), "w") as f:
@@ -681,7 +707,7 @@ def main():
     if track and track.get("credit") and track.get("credit") != "none required":
         cred.append("- " + track["credit"] + (" " + track["url"] if track.get("url") else ""))
     elif track:
-        cred.append("- Music: %s (%s)" % (track.get("title", track["id"]), track.get("licence", "see bank/music/CREDITS.md")))
+        cred.append("- Music: %s (%s)" % (track.get("title", track["id"]), track.get("licence", "the person's own file: add its credit" if "file" not in track else "see bank/music/CREDITS.md")))
     for x in used.values():
         cred.append("- SFX: \"%s\" by %s%s, CC0" % (x.get("title", x["id"]), x.get("creator", "?"), " (%s)" % x["url"] if x.get("url") else ""))
     with open(os.path.join(out, "CREDITS.md"), "w", encoding="utf-8") as f:

@@ -25,8 +25,7 @@
   "ink": "#0B0906",
   "accent": "#F4E7C5",
   "grain": 0.04,
-  "vignette": 0.6,
-  "leak": "#E9CF98",
+  "vignette": 0.6,
   "plate_filter": "grayscale(1) sepia(0.8) saturate(1.8) contrast(1.25) brightness(1.7)"
  },
  "type": {
@@ -123,10 +122,7 @@
     "s0": 1.45,
     "s1": 1.15,
     "ease": "none"
-   },
-   "fx": [
-    "leak@0.5"
-   ]
+   }
   },
   {
    "slot": "alt",

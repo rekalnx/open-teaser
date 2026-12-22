@@ -19,7 +19,7 @@ python3 scripts/build.py teaser.json out/ --seed 3   # build; --seed picks betwe
   "fits": ["tech", "audio", "premium"],
   "music": {"mood": ["cinematic", "electronic"], "energy": "low|mid|high", "stop": "at_end|ring", "volume": 1},
   "look": {"ground": "#050506", "ink": "#EDEDE8", "accent": "#hex (only if the style owns its accent)",
-           "grain": 0.12, "vignette": 1 (0 = off), "letterbox": false (16:9 only; ignored in 9:16), "leak": "#hex", "bokeh": "#hex",
+           "grain": 0.12, "vignette": 1 (0 = off), "letterbox": false (16:9 only; ignored in 9:16),
            "grade": {"tint": "#7FB2FF", "level": 0.2, "over_product": false}, "plate_filter": "brightness(1.2) contrast(1.1)"},
   "type": {"display": {"family": "Inter", "weight": 900, "tracking": "-0.04em", "italic": false},
            "body": {...}, "mono": {...}},
@@ -40,7 +40,7 @@ Roboto, Open Sans, Lato, Poppins. Condensed faces (League Gothic, Oswald) let on
  "move": "spin", "move_opts": {"from": -18, "to": 4}, "filter": "brightness(1.4)",
  "text": [{"role": "hook", "fx": "slam", "pos": "upper", "size": "xl", "stack": true, "leading": 0.9, "step": 0.12,
            "color": "accent", "fill": "detail-b", "lift": 1.6, "delay": 0.1, "exit": "outScatter", "opts": {"stagger": 0.05}}],
- "fx": ["punch@0.4", "shake@0.4", "streak@0.3", "leak@0.1", "bokeh", "strobe@0.5", "flash@0.5"],
+ "fx": ["punch@0.4", "shake@0.4", "streak@0.3", "strobe@0.5", "flash@0.5"],
  "needs": ["word"], "fallback": "alt"}
 ```
 - `slot`: a pack picture (`detail-a`, `detail-b`, `hero`, `alt`, `silhouette`), the moving clip `clip-a`, `blur:<slot>`
@@ -50,16 +50,16 @@ Roboto, Open Sans, Lato, Poppins. Condensed faces (League Gothic, Oswald) let on
 - `in`: transition into this shot; a list means "pick one by seed". The first shot always starts on a cut.
 - `move`: camera move on the picture (on `solid:`/`grad:`/`glow` cards it moves the colour field).
 - `fx`: rig punches, shakes and overlays at a fraction of the shot. `"flash@0.4"`, or an object to pass options:
-  `{"fx": "flash", "at": 0.4, "color": "accent", "peak": 0.9}`, `{"fx": "streak", "at": 0.3, "y": 700}`,
-  `{"fx": "leak", "at": 0.1, "color": "#FF7AD9"}`. On a flat card, punch and shake move the type too.
+  `{"fx": "flash", "at": 0.4, "color": "accent", "peak": 0.9}`, `{"fx": "streak", "at": 0.3, "y": 700}`.
+  On a flat card, punch and shake move the type too.
 - `text`: copy roles `hook`, `word`, `tag`, `line` (and `brand`, `date`, `cta`), or `"literal": "..."` with any role.
-  `pos`: `top|upper|center|lower|low` or a pixel top. `size`: `fill|xxl|xl|l|m|s|xs` (`fill` = as large as the column
+  `pos`: `top|upper|center|lower|low` or a pixel top (counted in a frame 1920 high; 16:9 scales it). `size`: `fill|xxl|xl|l|m|s|xs` (`fill` = as large as the column
   allows). `stack`: one line per word, fitted to one size. `fill`: letters cut out of a pack picture.
   `needs`: skip the shot when that copy role or slot is missing.
 
 ### Functions (bank/kit/teaser-kit.js)
 - transitions `in`: cut, whip (dir left|right|up|down), push (dir), cover (dir up|down), zoomThrough (scale, flash),
-  pullBack, iris (x, y in %), wipe (dir) with a light edge, slant, doors (dir v|h), shutter (n), bands (n), dip (color),
+  pullBack, iris (x, y in %), wipe (dir) with a light edge, slant, doors (dir v|h), shutter (n), dip (color),
   flash (color, peak), dissolve, spin (deg), stretch (axis x|y), glitch,
   typeMask (text: the next shot seen through a growing word), cardOut
 - moves: push (from, to, ease), pull, ramp (fast settle from `from`), hero (power3.inOut reveal, len), drift (scale, x, y),
@@ -76,8 +76,7 @@ Roboto, Open Sans, Lato, Poppins. Condensed faces (League Gothic, Oswald) let on
 ```
 The card lands within 0.6 s of its cut and then holds still. Music stops on the cut (`stop: at_end`) with a hit.
 
-Left out on purpose (a blind review against brand teasers read them as stock template): `bokeh` and `leak` fx are
-skipped, `leak` and `burn` transitions become `dissolve` and `dip`. Brightness in `filter`/`plate_filter` is replaced
+There are no light leaks, film burns or bokeh, on purpose: in a blind review against brand teasers they read as stock template. Brightness in `filter`/`plate_filter` is replaced
 by auto exposure from each picture's luma (set `look.exposure` for a darker or brighter target); `hue-rotate` is
 dropped unless `look.keep_hue` is true, so the product keeps its own colours.
 

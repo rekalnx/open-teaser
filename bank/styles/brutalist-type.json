@@ -321,10 +321,7 @@
    "needs": [
     "tag"
    ],
-   "in": "bands",
-   "in_opts": {
-    "n": 6
-   }
+   "in": "slant"
   },
   {
    "slot": "silhouette",

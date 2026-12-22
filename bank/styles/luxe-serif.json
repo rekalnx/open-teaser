@@ -24,9 +24,7 @@
   "ground": "#0E0A07",
   "ink": "#F3EBDD",
   "grain": 0.1,
-  "vignette": 1,
-  "leak": "#FFB36B",
-  "bokeh": "#FFD39A",
+  "vignette": 1,
   "grade": {
    "tint": "#FF9A50",
    "level": 0.22
@@ -89,15 +87,12 @@
       "len": 1.0
      }
     }
-   ],
-   "fx": [
-    "bokeh"
    ]
   },
   {
    "slot": "detail-b",
    "units": 3,
-   "in": "leak",
+   "in": "dissolve",
    "move": "pan",
    "move_opts": {
     "dir": "right",
@@ -129,7 +124,7 @@
   {
    "slot": "clip-a",
    "units": 3,
-   "in": "burn",
+   "in": "dissolve",
    "move": "push",
    "move_opts": {
     "from": 1.02,
@@ -158,15 +153,12 @@
       "len": 1.0
      }
     }
-   ],
-   "fx": [
-    "bokeh"
    ]
   },
   {
    "slot": "hero",
    "units": 3.4,
-   "in": "leak",
+   "in": "dissolve",
    "move": "hero",
    "move_opts": {
     "from": 1.18,

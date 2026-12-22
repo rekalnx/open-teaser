@@ -1,7 +1,7 @@
 ---
 name: teaser
 description: Make a short product teaser film from the product's own footage or photos, cut like a brand teaser. Two engines - a film engine for vertical films with sound at any length (6 to 180 s), with fifteen edit styles, 34 music tracks and a free shot list for cutting your own way, and a HyperFrames composer for 10-24 s in 9:16 or 16:9. Both come with music, a grade, type that is part of the picture and checks on the finished file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
-version: 5.1.0
+version: 5.2.0
 author: rekalnx
 license: MIT
 platforms: [linux, macos, windows]
@@ -128,6 +128,7 @@ When the person wants something no style does, build by hand from a template and
 | `scripts/film.py`, `references/film.md` | Film engine (`prep`, `list`, `show`, `plan`, `stills`, `draft`, `final`) and its guide |
 | `scripts/director.py`, `scripts/cuts.py`, `references/cuts.md` | Writes a shot list from a style; the vocabulary of a shot list; the book on cutting freely |
 | `scripts/test_film.py` | Self-check of the film engine on made-up material |
+| `scripts/test_build.py` | Self-check of the composer: every style, thin packs, phone clips |
 | `bank/film/` | The film engine's styles, music with lift times and feel, typefaces and credits |
 | `bank/styles/*.json`, `README.md` | Edit styles; the style format, every transition, move and type effect, and the bar a style must clear |
 | `bank/kit/teaser-kit.js`, `.css` | The engine (TK): transitions, camera moves, type fx, overlays, end cards |

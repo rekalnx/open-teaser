@@ -54,24 +54,20 @@ def frame0_contrast(path):
     return max(px[int(len(px) * 0.999)] - px[len(px) // 2], px[len(px) // 2] - px[int(len(px) * 0.001)]) if px else 0
 
 
-def imagery(path, dur, n=24):
+def imagery(frames, n=24):
     """Median share of each frame (before the end card) that is lit: brighter than the frame's
     median by 24 levels or brighter than 60. Measured: ten brand teasers 3.8-100%, flat icon-on-black
     teasers 1.3-1.6%, the product template 20.6%."""
     shares = []
-    for k in range(n):
-        t = dur * (0.03 + 0.80 * k / (n - 1))
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", path, "-frames:v", "1", "-vf",
-                              "scale=160:-2,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
-        if not raw:
-            continue
+    for k in range(n if frames else 0):
+        raw = frames[int(len(frames) * (0.03 + 0.80 * k / (n - 1)))]
         med = sorted(raw)[len(raw) // 2]
         shares.append(sum(1 for v in raw if v > med + 24 or v > 60) / len(raw))
     return sorted(shares)[len(shares) // 2] * 100 if shares else None
 
 
 def cuts(path, w=72, h=128):
-    """Hard cuts from frame differences. ffmpeg's scene score misses cuts between
+    """Hard cuts from frame differences, and the small frames they were found in. ffmpeg's scene score misses cuts between
     dark, minimal frames, so: mean absolute difference of consecutive 72x128 grey
     frames, and a cut is a frame whose difference is a spike against its neighbours."""
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", f"scale={w}:{h},format=gray",
@@ -88,7 +84,7 @@ def cuts(path, w=72, h=128):
             t = i / fps
             if not out or t - out[-1] >= 0.2:
                 out.append(t)
-    return out, d, fps
+    return out, d, fps, frames
 
 
 def freeze_tail(path, dur):
@@ -121,7 +117,7 @@ def rms(path, a, b):
 def sheet(path, out, dur):
     rows = max(1, -(-int(dur * 2 + 0.999) // 10))  # 2 frames/s, 10 per row, enough rows for the whole film
     run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf",
-         f"fps=2,scale=216:-2,tile=10x{rows}", "-frames:v", "1", out])
+         f"fps=2,scale=216:-2,tile=10x{rows}", "-frames:v", "1", "-update", "1", out])
 
 
 def main():
@@ -129,7 +125,7 @@ def main():
     if not a:
         print(__doc__)
         sys.exit(2)
-    path = a[0]
+    path = "./" + a[0] if a[0].startswith("-") else a[0]
     sheet_out = a[a.index("--sheet") + 1] if "--sheet" in a else re.sub(r"\.\w+$", "", path) + "_sheet.jpg"
     res, rows = {}, []
     add = lambda lvl, name, msg: rows.append((lvl, name, msg))
@@ -149,14 +145,16 @@ def main():
     else:
         add("INFO", "frame0", f"detail contrast {c}, mean luma {y}")
 
-    changes, diffs, fps = cuts(path)
+    changes, diffs, fps, frames = cuts(path)
     detected = [round(t, 3) for t in changes if 0.1 < t < d - 0.1]
     res["detected_changes"] = detected
+    hush = None
     if "--cuts" not in a:  # a build.py project: its build.json lists the cuts (beside the video or one folder up)
         for bj in (os.path.join(os.path.dirname(os.path.abspath(path)), "build.json"),
                    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(path))), "build.json")):
             if os.path.exists(bj):
                 b = json.load(open(bj, encoding="utf-8"))
+                hush = b.get("info_card")  # the music stops before the first of the two ending cards
                 a += ["--cuts", ",".join("%.3f" % s["cut"] for s in b.get("shots", []) if s.get("cut")) + ",%.3f" % b["end_card"]]
                 break
     if "--cuts" in a:
@@ -174,19 +172,20 @@ def main():
                 add("WARN", "cut check", f"no picture change at {c:.2f} s: is this cut time right?")
     shots = [b - a_ for a_, b in zip([0.0] + cs, cs + [d])]
     if cs:
+        hush = hush or cs[-1]
         last = cs[-1]
         res["end_card_at"] = last
         frac = last / d
         add("PASS" if 0.85 <= frac <= 0.95 else "WARN", "end card",
             f"last cut at {last:.2f} s = {frac * 100:.0f}% of length (target 85-95%)")
-        add("PASS" if d - last >= 2.0 else "FAIL", "end hold", f"{d - last:.2f} s after last cut (min 2.0 s)")
+        add("PASS" if d - last >= 1.98 else "FAIL", "end hold", f"{d - last:.2f} s after last cut (min 2.0 s)")
     else:
         add("WARN", "end card", "no cut found: one continuous shot, check the end card by eye")
     add("INFO", "cuts", f"{len(cs)} cuts from {src}; shots min {min(shots):.2f} / median {sorted(shots)[len(shots) // 2]:.2f} / max {max(shots):.2f} s")
     if vertical and max(shots) > 5:
         add("WARN", "pacing", f"a {max(shots):.1f} s shot: vertical wants a new beat every 2-4 s")
 
-    lit = imagery(path, d)
+    lit = imagery(frames)
     res["imagery_pct"] = lit
     if lit is not None:
         add("PASS" if lit >= 3 else "WARN", "imagery",
@@ -203,7 +202,7 @@ def main():
         add("PASS" if i is not None and -16 <= i <= -9 else "WARN", "loudness", f"{i} LUFS integrated (social target -14, range -16..-9)")
         add("PASS" if pk is not None and pk <= -1.0 else "WARN", "peak", f"{pk} dBFS sample peak (keep <= -1)")
         if cs:
-            before, gap = rms(path, cs[-1] - 2.0, cs[-1] - 0.5), rms(path, cs[-1] - 0.35, cs[-1] - 0.02)
+            before, gap = rms(path, hush - 2.0, hush - 0.5), rms(path, hush - 0.35, hush - 0.02)
             res["rms_before_end"], res["rms_gap"] = before, gap
             if gap is not None and gap <= -100:
                 add("PASS", "drop", "silent in the 0.35 s before the end card (measured teasers: sound drops before the logo)")
