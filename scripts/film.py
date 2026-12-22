@@ -1258,6 +1258,8 @@ def setup(path, model, length=None, seed=None):
         import cuts
         import director
         cut = director.plan(sp, sp["style"], tracks(), len(S["prod"]), len(S["tex"]), air is not None, bool(S["matted"]), cuts.facts())
+        if cut.get("left_out") and not multiprocessing.parent_process():
+            print(f'left out, {sp["length"]:g} s has no time to read them: {", ".join(cut["left_out"])}. A longer film, or a style with quick words (velocity, neon, street), shows them all')
     if not cut:
         S["segs"] = {"calm": calm, "rhythm": rhythm, "editorial": editorial}[sp["model"]]()
         return

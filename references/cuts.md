@@ -72,9 +72,9 @@ A shot that serves none of the three goes out, however good it looks.
 | `land`, `dust` | for `pull`: seconds until the camera stands; specks in the light, 0 to 1 |
 | `focus`, `turn`, `hit` | seconds to come sharp; `[from, to]` degrees of roll; a low sound on its first frame |
 | `parts`, `base`, `picture`, `fill` | shots inside shots, for `worlds`, `split`, `grid`, `reel`, `panels`, `inset`, `page`, `card` |
-| `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `label`. `"y": "auto"` finds the calmest band of the picture; `"place": "behind"` stands the word on the product's top edge |
+| `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `above`, `label`. `"y": "auto"` finds the calmest, darkest band of the picture; `"place": "behind"` stands the word on the product's top edge, `above` lifts it off that edge by so many px (letters with a tail, g p y, are lifted by themselves) |
 
-In `type`, `x` is the middle of the word and `y` its base line, in px on 1080 x 1920; `in` and `out` are seconds from the start of the shot, `"out": "cut"` keeps the word to the end. Words are light on pictures and dark on light grounds; for a word in colour use a `card` or `stage` with `"ground": "accent"`.
+In `type`, `x` is the middle of the word and `y` its base line, in px on 1080 x 1920; `in` and `out` are seconds from the start of the shot. `"out": "cut"` lets the word go in the last 0.35 s before the cut; without `out` it stays on the cut itself. Words are light on pictures and dark on light grounds; for a word in colour use a `card` or `stage` with `"ground": "accent"`.
 
 Shots inside shots are written like any other, without `t`:
 
@@ -131,7 +131,7 @@ At most three kinds in one film, and never two visible joins in a row.
 
 ## Words
 
-- One word on screen at a time, up to three words in it (`$line` is longer: set it as the `label` above the name). Reading time: 0.4 s plus 0.25 s a word, at least 0.9 s (an estimate from practice, not measured).
+- One word on screen at a time, up to three words in it (`$line` is longer: set it as the `label` above the name). A word needs its entrance, then half a second whole, then a quarter to leave: about 1 s with `stamp`, 1.1 with `halves` or `type`, 1.4 to 1.6 with `rise`, `track`, `wipe` and `settle` (measured). The director never goes below that. When the film is too short for all words it says which ones it left out: tell the person, and offer a longer film or a style with `stamp`. Two words that must both be there can be one note.
 - Words live in the picture: behind the product, on its edge, in the calmest band. A caption in the middle of everything is a slide.
 - One entrance for all the words of a film, another one only for the name.
 - `ghost`, `side`, `count` and `line` are second voices; use one of them, small or once.
@@ -148,8 +148,8 @@ At most three kinds in one film, and never two visible joins in a row.
 
 | Length | Shape |
 |---|---|
-| 6 to 10 s | one dark detail, lift, one word, name. 4 to 7 shots |
-| 15 s | two details, lift with the word, two or three notes, name |
+| 6 to 10 s | one dark detail, the lift with the word, one quick picture, name. 3 to 6 shots, and no notes |
+| 15 s | two details, lift with the word, one note in a slow style, two or three in a quick one, name |
 | 20 to 35 s | the full arc: fragments, word, lift, notes, a run, name |
 | 45 to 60 s | the same with a breath and a second, quicker run. Needs six or more different pictures |
 | over 60 s | chapters: write it by hand, each chapter with its own light and tempo. Bundled tracks run about 45 s after their lift; use the person's own music for more |

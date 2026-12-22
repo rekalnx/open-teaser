@@ -3,6 +3,7 @@
 It works the way the measured brand films do: hold back in the dark, open on the music's lift, take turns between near and far,
 quicken towards three quarters, then one long shot for the name. The result is plain JSON for the agent to change at will.
 """
+import math
 import random
 
 clip = lambda x, a, b: max(a, min(b, x))
@@ -22,6 +23,15 @@ def track_for(sp, st, tracks, L, r):
     own = [t for t in tracks if t["id"] in st["music"]]
     good = [t for t in own if ok(t)] or [t for t in tracks if ok(t)] or [max(tracks, key=lambda t: t["before"] + t["after"])]
     return r.choice(good)
+
+
+ENTER = {"stamp": (.13, 0), "count": (.20, 0), "halves": (.20, .02), "type": (.02, .06), "wipe": (.57, 0), "rise": (.45, .027), "settle": (.48, .035), "track": (.50, .02), "label": (.45, 0)}      # seconds until a word is whole: fixed, and per letter (measured)
+
+
+def reading(style, text, start=.06):
+    """the shortest shot in which a word comes in, stands whole for half a second and leaves before the cut"""
+    a, n = ENTER.get(style, (.75, 0))
+    return start + a + n * len(text) + .5 + .27
 
 
 def pictures(shot):
@@ -304,19 +314,22 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     while g > .9:
         g /= 2
     c = Cut(sp, st, r, products, textures, air, outlines, g, facts)
-    lift = clip(st.get("lift", .33) * L, min(3., L * .3), min(tr["before"], L * .45))
+    short = L < 10                                  # room for one dark detail, the word at the lift, a quick picture and the name
+    lift = max(1.5, .25 * L) if short else clip(st.get("lift", .33) * L, min(3., L * .3), min(tr["before"], L * .45))
     hold = clip(.07 * L + 1.2, 2.0, 3.5)           # how long the name stays, fade included: enough to read, never a still end card
     land = clip(.10 * L + .4, 1.4, 3.6)
-    end = lift + max(2, round((L - hold - land - lift) / g)) * g       # the last shot starts on the beat
+    word = dict(text="$word", style=st.get("word", "rise"), place="behind", size=250, **{"in": .15 if short else .3, "out": "cut"})
+    said = math.ceil(reading(word["style"], sp["word"], word["in"]) / g * 2 - .1) * g / 2
+    end = lift + max(2, round((L - hold - land - lift) / g), math.ceil(said / g - .1)) * g       # the last shot starts on the beat
     name = L - hold
     land = clip((name - end) / .82, 1., 4.4)        # the camera is all but still when the name comes
     notes, how = len(sp["notes"]), st.get("notes", "worlds")
     nl = max(2, round(clip(1.45 * st.get("pace", [2, 1.3])[1] / 1.3, 1.05, 2.) / g)) * g
-    if notes * nl > .5 * (end - lift):              # a short film: quicker words
+    if notes * nl > .5 * (end - lift):              # a short film: quicker words, but never too quick to read
         nl = max(1, round(.5 * (end - lift) / notes / g)) * g
+    nl = max(nl, math.ceil(max(reading("label" if how == "pages" else st.get("note_type", "rise"), n, .2 if how == "pages" else .06) for n in sp["notes"]) / g * 2 - .1) * g / 2)
     pace = st.get("pace", [2.4, 1.3])
     tempo = sp.get("tempo") or st.get("tempo", "burst")
-    word = dict(text="$word", style=st.get("word", "rise"), place="behind", size=250, **{"in": .3, "out": "cut"})
     lead = c.f[c.names["lead"]]
     happens = any(x.get("moment") is not None for x in [*c.f, *c.t])
     story = "event" if happens and r.random() < .7 else "reveal"        # what happens causes the lift; else the light alone opens it
@@ -366,20 +379,20 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
 
     # --- the lift
     t, stop = lift, end
-    if how in ("worlds", "stage") and not early and L < 16:
-        opening = 0
-    else:
-        opening = max(2, round(clip(pace[1] * 1.7, 1.5, 2.8) / g)) * g
+    opening = max(2, round(clip(pace[1] * 1.7, 1.5, 2.8) / g)) * g
+    if not early:
+        opening = max(said, opening if L >= 16 else 0)
     k = next((i for i, x in enumerate(c.t) if x.get("moment") is not None), None)
     centre = {"center": [r3(v) for v in c.t[k]["focus"]]} if k is not None else {}
     if story == "event" and k is not None and k + 1 < textures and t + 3 * g < end - g:         # what came of it, in full light, then the product that did it
-        d = max(2, round(1.7 / g)) * g
+        d = max(said, round(1.7 / g) * g)
         s = {**c.mat(d, i=k + 1), **centre, "light": "clean", "move": "settle", "type": [{**{a: b for a, b in word.items() if a != "place"}, "y": "auto"}]}
         c.add(t, s, "what it does, and the music opens", "iris")
         t, centre = t + d, {}
         early = True                    # the word has been said
         opening = max(opening, 2 * g)
-    if opening and t + opening < end - g:
+    if not early or t + opening < end - g:
+        opening = opening if t + opening < end - .3 * g else end - t
         s = c.stage(opening) if st.get("lift_shot") == "stage" else {**c.whole(opening), "clip": "lead", "light": st.get("lift_light", "dawn"), "size": [800, 700]}
         if not early:
             s["type"] = [word]
@@ -389,10 +402,14 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         t += opening
 
     # --- the words
-    names = [f"$note{i+1}" for i in range(notes)]
     nt = st.get("note_type", "rise")
     room = stop - t
-    if notes * nl <= room - g * 2 or how == "list":
+    if how == "list":
+        notes = notes if room > 3 * g and not short else 0
+    else:                   # as many as can be read, the first ones first; a word nobody can read is worse than none
+        notes = 0 if short else min(notes, int((room - (2 * g if L >= 20 else 0)) / nl + .01))
+    names = [f"$note{i+1}" for i in range(notes)]
+    if notes:
         if how == "worlds":
             z = [r3(x) for x in (1.08, 1.22, 1.34, 1.1, 1.3)]
             ps = [dict(shot="material", clip=i % max(1, textures or 3), zoom=[z[(i + j) % 5], r3(z[(i + j) % 5] * (.92 if j else 1.08))], side=["left", "right"][(i + j) % 2], move="settle") for i in range(notes) for j in (0, 1)]
@@ -403,7 +420,7 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
                   "the product holds still, its world changes on the beat", "cut")
             t += notes * nl
         elif how == "list":
-            d = max(3, round(2.8 / g)) * g
+            d = min(max(3, round(2.8 / g)) * g, room)
             s = c.wide(d)
             s["type"] = [dict(text=f"{i+1:02d}   " + sp["notes"][i], style="label", y=300 + 74 * i, size=40, **{"in": r3(.25 + .22 * i), "out": "cut"}) for i in range(notes)] + [dict(style="rule", y=300 + 74 * notes - 20, size=240, **{"in": .7, "out": "cut"})]
             c.add(t, s, "the words as a list over a wide shot", "cut")
@@ -416,7 +433,11 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
                     if i % 2 and not lead["wide"]:              # every other one close, so the same picture does not come three times
                         s.update(size=[1180, 1240], at="top", y=1000)
                 elif how == "cards":
-                    s = dict(shot="card", ground=st.get("grounds", ["ink"])[i % len(st.get("grounds", ["ink"]))], fill=c.mat(nl, i=i), type=[{**{k: v for k, v in big.items() if k != "out"}, "size": 420, "y": 1060, "room": 900, "in": 0}])
+                    if i % 3 == 0:          # the first word on its picture, so the flat colours after it hit harder
+                        c.add(t, {**c.mat(nl, i=i), "type": [{**big, "y": "auto"}]}, f"word {i+1}", "cut")
+                        t += nl
+                        continue
+                    s = dict(shot="card", ground=st.get("grounds", ["ink"])[i % len(st.get("grounds", ["ink"]))], fill={k: v for k, v in c.mat(nl, i=i).items() if k != "light"}, type=[{**{k: v for k, v in big.items() if k != "out"}, "size": 420, "y": 1060, "room": 900, "in": 0}])
                 elif how == "pages":
                     s = dict(shot="page", ground=st.get("grounds", ["paper"])[0], picture=c.mat(nl, i=i), type=[dict(text=n, style="label", x=300, y=1525, size=40, **{"in": .2}), dict(text=f"{i+1:02d} / {notes:02d}", style="label", x=880, y=1525, size=30, **{"in": .3}), dict(style="rule", y=1457, size=860, **{"in": .15})])
                 elif how == "split":
@@ -430,7 +451,7 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     order = st.get("order", ["macro", "whole", "mat", "close", "special", "wide", "macro", "mat"])
     k = r.randrange(len(order))
     order = order[k:] + order[:k]
-    if how != "worlds" and pace[1] < 1.9 and r.random() < .7:
+    if how != "worlds" and pace[1] < 1.9 and not short and r.random() < .7:
         for d, s in c.rooms(min(stop - t, 15)):
             c.add(t, s, "one framing, another room", "cut", dur=d)
             t, c.near = t + d, 2
@@ -450,7 +471,7 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
                 continue
             ds = slots(r, z - a, g, pace[1], tempo)
             while ds:
-                d, k = ds.pop(0), order[c.turn("order", len(order))]
+                d, k = ds.pop(0), order[c.turn("order", len(order))] if not short else "mat"
                 if k == "special":
                     sk = c.fresh("special", st.get("special", ["split", "inset"]))
                     need = {"reel": 2.0, "grid": 1.5, "panels": 1.5}.get(sk, 1.1)
@@ -489,4 +510,6 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     for k in ("font", "label_font"):
         if st.get(k):
             out[k] = st[k]
+    if notes < len(sp["notes"]):
+        out["left_out"] = sp["notes"][notes:]
     return {**out, "shots": c.shots}

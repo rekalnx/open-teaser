@@ -92,6 +92,16 @@ def free(d):
                     cut = director.plan({**sp0, "length": length, "seed": seed, "style": st}, st, film.tracks(), *pack)
                     cuts.proof(cut)
                     assert 1.5 <= length - cut["name"] <= 3.6, f"{name} {length} s: the name stands too long"
+                    ts, shown = [s["t"] for s in cut["shots"]] + [length], []
+                    assert length >= 20 or ts[1] <= 3.01, f"{name} {length} s: {ts[1]} s until the first cut"
+                    for s, a, b in zip(cut["shots"], ts, ts[1:]):
+                        for x in s.get("type", []):
+                            if x.get("text", "").startswith(("$word", "$note")):
+                                word, out = cuts.words(x["text"]), x.get("out", b - a)
+                                whole = (b - a - .35 if out == "cut" else out) - x["in"] - (director.reading(x["style"], word, 0) - .77)
+                                shown.append(word)
+                                assert whole > .35, f'{name} {length} s: "{word}" stands whole for {whole:.2f} s only'
+                    assert sp0["word"] in shown and set(sp0["notes"]) <= {*shown, *cut.get("left_out", [])} or st.get("notes") == "list", f"{name} {length} s: a word is lost without a word"
     for name, st in film.styles().items():             # another seed is another film, and no picture comes back until it bores
         film.S["spec"], orders = {**sp0, "product": sp0["product"][:1] * 6}, set()
         for seed in range(1, 9):

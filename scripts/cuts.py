@@ -316,7 +316,12 @@ def piece(x, t0, dur):
         z = F.fits(txt, z or 250, 0, x.get("room", 940), small)
     else:
         z = z or 120
-    lift = x.get("above", 0)       # px over the product's top edge
+    lift = x.get("above")          # px over the product's top edge; left out, letters with a tail (g, p, y) stand high enough to show it
+    if lift is None:
+        lift = 0
+        if behind:
+            foot = max((int(np.nonzero(g.max(1) > .3)[0].max()) - bl for g, _, bl, _ in (F.glyph(ch, z, 0, small) for ch in txt) if (g > .3).any()), default=0)
+            lift = foot + 6 if foot > .04 * z else 0
     cap = words(x["label"]) if x.get("label") else ""
 
     def f(t, y=None):
@@ -389,10 +394,16 @@ def over(f, s, dur, t0):
     spot = []
 
     def calm():
-        """where a word with y "auto" reads best: the darkest, quietest band of the picture"""
+        """where a word with y "auto" reads best: the darkest, quietest band of the picture, looked at early and late in the shot.
+        One of three usual heights, unless something bright stands there and another height is clearly better"""
         if not spot:
-            g = cv2.resize(f(t0 + dur * .4, dur * .4).astype(np.float32).mean(2)[:, 80:1000], (46, 96), interpolation=cv2.INTER_AREA) ** .45
-            spot.append(min((640, 1060, 1540), key=lambda y: g[(y - 330) // 20:(y + 40) // 20].mean() + .8 * g[(y - 330) // 20:(y + 40) // 20].std()))
+            gs = [cv2.resize(f(t0 + dur * q, dur * q).astype(np.float32).mean(2)[:, 80:1000], (46, 96), interpolation=cv2.INTER_AREA) ** .45 for q in (.15, .4, .85)]
+            hard = lambda y: max(np.percentile(g[(y - 230) // 20:(y + 20) // 20], 90) for g in gs)          # its brightest part: what the letters must stand out from
+            lines = sum(np.pad(np.abs(np.diff(gs[1], axis=k)), [(0, k == 0), (0, k == 1)]) for k in (0, 1))         # eyes, fingers, twigs: a word on them hides the picture and itself
+            quiet = lambda y: gs[1][(y - 330) // 20:(y + 40) // 20].mean() + .8 * gs[1][(y - 330) // 20:(y + 40) // 20].std() + 1.5 * lines[(y - 230) // 20:(y + 20) // 20].mean()
+            y = min((640, 1060, 1540), key=quiet)
+            best = min(range(480, 1640, 60), key=hard)
+            spot.append(best if hard(y) > .62 and hard(best) < hard(y) - .12 else y)
         return spot[0]
 
     def g(t, u):
@@ -540,6 +551,8 @@ def card(s, dur, t0):
         if fill is None:
             return on(im, a, g)
         k = fill(t, u)
+        if not dark(g):
+            k = k.mean(2, keepdims=True)          # on a light ground the letters are ink with a grain, not coloured mud
         return im * (1 - a[..., None]) + (np.maximum(k, .30) * 1.15 if dark(g) else np.minimum(k * .5, .16)) * a[..., None]
     return f
 
