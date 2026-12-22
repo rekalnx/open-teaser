@@ -460,6 +460,8 @@ def clips(d):
     write(product="p.png", textures=["p.png"], air="p.png", date=2026)
     sp, cs = film.read_spec(spec)
     assert sp["date"] == "2026" and [c["id"] for c in cs] == ["product-1", "texture-1", "air"]
+    said = run("prep", spec, ok=False)
+    assert "Traceback" not in said and "\nair " in said, said[-300:]
     for wrong, word in (dict(length="24 s"), "number of seconds"), (dict(product=[{"box": [1, 2, 3, 4]}]), "src"), (dict(product=[{"src": "p.png", "box": [60, 10, 40, 90]}]), "percent"), (dict(product=[{"src": "p.png", "box": [60, 10]}]), "percent"):
         write(**wrong)
         said = run("prep", spec, ok=False)

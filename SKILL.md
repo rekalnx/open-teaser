@@ -4,7 +4,7 @@ description: Make product teaser, launch, coming-soon and promo videos from the 
 license: MIT
 compatibility: Any agent that can run shell commands, read and write files, and look at images. Needs Python 3 with numpy, scipy, opencv and pillow, plus ffmpeg; the HyperFrames composer also needs Node 22.19 or newer and internet. Linux, macOS, Windows.
 metadata:
-  version: "5.3.0"
+  version: "5.3.1"
   author: rekalnx
   hermes:
     tags: [creative, video, teaser, launch, promo, motion-graphics, hyperframes, gsap]

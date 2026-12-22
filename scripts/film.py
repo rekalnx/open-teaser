@@ -1725,7 +1725,8 @@ def prep(sp, clips):
         head = np.zeros((26, w, 3), np.uint8)
         cv2.putText(head, c["id"], (6, 18), 0, .5, (255, 255, 255), 1, cv2.LINE_AA)
         tiles.append(np.vstack([head, im, np.zeros((0, w, 3), np.uint8)]))
-        line = f'{c["id"]:10s} (clip {int(c["id"].split("-")[1]) - 1}) {c["src"]}  enlarged {c["enlarged"]:.2f}x  light {c["gain"]:.2f}x' + (f'  most movement at {c["busy"]} s' if c.get("busy") else "")
+        n = c["id"].partition("-")[2]           # `air` is one clip and has no number
+        line = f'{c["id"]:10s} {f"(clip {int(n) - 1}) " if n else ""}{c["src"]}  enlarged {c["enlarged"]:.2f}x  light {c["gain"]:.2f}x' + (f'  most movement at {c["busy"]} s' if c.get("busy") else "")
         if hdr(c):
             warn.append(f'{c["id"]}: an HDR clip, its colours come out paler; film with HDR video switched off in the camera settings if you can')
         if c["role"] == "product":
