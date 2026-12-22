@@ -221,6 +221,10 @@ def bank(d):
             if seen[0] is not None:
                 steps = [float(np.abs(a[::4, ::4] - b[::4, ::4]).mean()) for a, b in zip(seen, seen[1:])]
                 assert max(steps) < .04 + 2.5 * np.median(steps), f"{k}: the light jumps by {max(steps):.2f} at {2.1 + np.argmax(steps) / 10:.1f} s, it moves by {np.median(steps):.3f}"
+    for x in (dict(shot="callouts"), dict(shot="loupe"), dict(shot="product", type=[{"text": "a", "in": .1}])):          # one frame looks the same whether or not it is the first one drawn
+        x = {"light": "sweep", "size": [900, 640], "t": 0, **x}
+        f = cuts.part(x, 3, 0)
+        assert np.array_equal(f(1.2, 1.2), f(1.2, 1.2)), f"{x['shot']}: its first frame is not like the ones after it"
     for k, (f, _) in cuts.TYPE.items():
         for text, z in (("a", 38), ("Qg / two words", 160)) if f else (("", 90),):
             for t in (-1, .01, .7, 9):

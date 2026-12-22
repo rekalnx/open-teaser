@@ -995,6 +995,8 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
             im = under(im, L, a * (1 - m), a, ink) if not printed("behind", t, u) else stamped(im, a * (1 - m))
         if motes:
             im = dust(im, L, t, motes, 1 - m if m is not None else 1)
+        if front and ask is None:
+            printed("front", t, u)          # asked first: the last camera that `front` sees must be the one of this frame
         for who, w in (("cap", a if not behind else None), ("front", front(t, M) if front else None)):
             if w is not None:
                 if ask == who:
