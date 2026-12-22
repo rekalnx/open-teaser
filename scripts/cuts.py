@@ -340,11 +340,11 @@ def letters(s, dur, t0):
 def facts():
     """what the director must know about the pack: which file each clip is, whether its set can show the product whole, how large it is in the source,
     and which of its named points are nothing but black in a close-up"""
-    out = dict(product=[], texture=[dict(src=c["src"], zoom=c.get("zoom", 1.) * c["enlarged"]) for c in S["tex"]])
+    out = dict(product=[], texture=[dict(src=c["src"], zoom=c.get("zoom", 1.), enlarged=c.get("zoom", 1.) * c["enlarged"] * max(W / c["w"], H / c["h"]), focus=[v / 100 for v in c.get("focus", [50, 50])], moment=c.get("moment")) for c in S["tex"]])
     for c in S["prod"]:
         x0, y0, x1, y1 = c["bx"]
         dim = [k for k, p in POINTS.items() if F.murky(c, p)]
-        out["product"].append(dict(src=c["src"], wide=c["wide"], black=c["black"], dim=dim, px=float(max(x1 - x0, y1 - y0) / c["enlarged"]), tall=float(y1 - y0), stand=bool(c.get("stand")), mask=bool(c["mask"])))
+        out["product"].append(dict(src=c["src"], moment=c.get("moment"), wide=c["wide"], black=c["black"], dim=dim, px=float(max(x1 - x0, y1 - y0) / c["enlarged"]), tall=float(y1 - y0), stand=bool(c.get("stand")), held=bool(c["mask"]) and c["top"] < y0 - .05 * (y1 - y0), mask=bool(c["mask"])))
     return out
 
 
@@ -407,12 +407,12 @@ def material(s, dur, t0):
     z = s.get("zoom", [1.05, 1.2])
     lit = LIGHTS[s["light"]][0](side(s)) if "light" in s else None
     lv = {} if s.get("level", "full") == "full" else F.LOW
-    f = F.tex(int(s.get("clip", 0)), z[0], z[1], dur, dir=side(s), lit=lit, rate={"slow": .5, "fast": 1.8}.get(s.get("speed"), .9), ease=MOVES[s.get("move", "drift")][0](dur), ts=float(s.get("from", 0)), **lv)
+    f = F.tex(int(s.get("clip", 0)), z[0], z[1], dur, dir=side(s), lit=lit, rate={"slow": .5, "fast": 1.8}.get(s.get("speed"), .9), ease=MOVES[s.get("move", "drift")][0](dur), ts=float(s.get("from", 0)), at=ends(s["at"]) if "at" in s else None, **lv)
     return over(f, s, dur, t0)
 
 
 def air(s, dur, t0):
-    return over(S["air"](dur), s, dur, t0)
+    return over(S["air"](dur, s.get("zoom", (1.05, 1.12)), float(s.get("from", 0)), LIGHTS[s["light"]][0](side(s)) if "light" in s else None), s, dur, t0)
 
 
 def part(s, dur, t0):
@@ -631,8 +631,8 @@ _any = {"shot", "t", "center", "in", "in_time", "type", "focus", "turn", "hit", 
 _prod = {"clip", "size", "at", "y", "slide", "from", "speed", "sway", "dust", "light", "side", "move", "land"}
 SHOTS = {
     "product": (product, "the product in its own set", _prod),
-    "material": (material, "a texture clip in close-up; without that clip, a macro of the product", {"clip", "zoom", "light", "side", "level", "speed", "move", "from"}),
-    "air": (air, "smoke, mist, water: a breath", set()),
+    "material": (material, "a texture clip in close-up; without that clip, a macro of the product", {"clip", "zoom", "at", "light", "side", "level", "speed", "move", "from"}),
+    "air": (air, "smoke, mist, water: a breath. Dim as it is; with a `light` it holds after the lift too", {"from", "zoom", "light", "side"}),
     "stage": (stage, "the product cut out on a coloured ground (needs an outline and no `stand`; else a plain product shot)", _prod | {"ground"}),
     "worlds": (worlds, "the product holds still, the world behind it changes", {"clip", "size", "parts"}),
     "panels": (panels, "three upright panels slide in over a base shot", {"base", "parts", "step"}),
@@ -875,6 +875,8 @@ def proof(cut):
         if "center" in s and not (s.get("in") == "iris" and isinstance(s["center"], list) and len(s["center"]) == 2 and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in s["center"])):
             bad(i, 'center is where an "iris" opens: [x, y] from 0 to 1 of the screen')
         for p in ([s["at"]] if isinstance(s.get("at"), str) else s.get("at", [])):
+            if isinstance(p, str) and k == "material":
+                bad(i, f'"{p}" is a place on the product; a material takes [x, y] from 0 to 1 of its picture, or two of them')
             if isinstance(p, str):
                 known(i, "at", p, POINTS)
         if "ground" in s and s["ground"] not in {*GROUNDS, "accent", "accent-dark"} and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(s["ground"])):

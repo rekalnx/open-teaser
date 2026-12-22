@@ -92,6 +92,23 @@ def free(d):
                     cut = director.plan({**sp0, "length": length, "seed": seed, "style": st}, st, film.tracks(), *pack)
                     cuts.proof(cut)
                     assert 1.5 <= length - cut["name"] <= 3.6, f"{name} {length} s: the name stands too long"
+    for name, st in film.styles().items():             # another seed is another film, and no picture comes back until it bores
+        film.S["spec"], orders = {**sp0, "product": sp0["product"][:1] * 6}, set()
+        for seed in range(1, 9):
+            for length in (24, 47):
+                cut = director.plan({**sp0, "length": length, "seed": seed, "style": st}, st, film.tracks(), 6, 3, True, True)
+                seen = [x for s in cut["shots"][:-1] for x in director.pictures(s)]
+                assert sum(x[0] == "whole" for x in seen) <= 3, f"{name} {length} s seed {seed}: the whole product too often"
+                assert all(sum(x[:2] == ("tex", i) for x in seen) <= 3 for i in range(3)), f"{name} {length} s seed {seed}: one material too often {seen}"
+                if length == 24:
+                    orders.add(json.dumps([(s["shot"], s.get("clip")) for s in cut["shots"]]))
+        assert len(orders) >= 5, f"{name}: eight seeds give {len(orders)} films"
+    facts = dict(product=[dict(src=str(i), wide=False, black=False, dim=[], px=900., tall=1., stand=False, held=False, mask=True) for i in range(3)],
+                 texture=[dict(src=str(i), zoom=1., enlarged=1., focus=[.5, .4], moment=4. if i == 0 else None) for i in range(3)])
+    for seed in range(1, 9):                        # what happens in a clip happens in the film, inside its shot
+        cut = director.plan({**sp0, "length": 24, "seed": seed, "style": film.styles()["sunlit"]}, film.styles()["sunlit"], film.tracks(), 3, 3, True, True, facts)
+        ts = [s["t"] for s in cut["shots"]] + [24]
+        assert any(s["shot"] == "material" and s.get("clip") == 0 and s.get("from", 0) <= 4 <= s.get("from", 0) + .9 * (b - a) for s, a, b in zip(cut["shots"], ts, ts[1:])), f"seed {seed}: the moment is not in the film"
     for m, length in (("noir", "12"), ("street", "17.5"), ("studio", "47")):
         plan = os.path.join(d, m + ".json")
         write()

@@ -24,11 +24,30 @@ def track_for(sp, st, tracks, L, r):
     return r.choice(good)
 
 
+def pictures(shot):
+    """every picture in a shot, for counting: ("whole",) for a view of the whole product, ("tex", clip, place) for a material"""
+    k = shot.get("shot", "product")
+    if k == "worlds" or k in ("product", "stage") and max(shot.get("size", [700])) <= 900:
+        yield ("whole",)
+    if k == "material":
+        yield ("tex", shot.get("clip", 0), str(shot.get("at", "")))
+    if k == "worlds":           # two worlds in a row made of the same picture are one
+        seen = [p for x in shot.get("parts", []) for p in pictures(x)]
+        yield from (p for i, p in enumerate(seen) if i == 0 or p != seen[i - 1])
+        return
+    for x in [*shot.get("parts", []), *[shot[y] for y in ("base", "picture", "fill") if isinstance(shot.get(y), dict)]]:
+        yield from pictures(x)
+
+
 class Cut:
     def __init__(self, sp, st, r, products, textures, air, outlines, grid, facts=None):
         self.sp, self.st, self.r, self.np, self.nt, self.air, self.lines, self.g = sp, st, r, products, textures, air, outlines, grid
         self.shots, self.seen, self.n, self.flow = [], {}, {}, r.choice([1, -1])
-        self.f = (facts or {}).get("product") or [dict(src=str(i), wide=False, black=False, dim=[], px=900., tall=1., stand=False, mask=outlines) for i in range(products)]
+        self.f = (facts or {}).get("product") or [dict(src=str(i), wide=False, black=False, dim=[], px=900., tall=1., stand=False, held=False, mask=outlines) for i in range(products)]
+        self.t = (facts or {}).get("texture") or [dict(src=str(i), zoom=1., enlarged=1., focus=[.5, .5]) for i in range(textures)]
+        self.cap = max(3, round(float(sp["length"]) / 15))       # how often one picture may come back: three times, a little more in a long film
+        self.near, self.long = 0, clip(2.5 * st.get("pace", [2.4, 1.3])[1], 2.2, 4.)         # close views in a row; the longest hold
+        self.used, self.ways = {}, set()
         self.free = [i for i, f in enumerate(self.f) if f["mask"] and not f["stand"]]        # the clips a coloured ground can carry, in the order "stage" counts them
         lead = next((i for i, f in enumerate(self.f) if f["mask"]), 0)
         self.names = {"lead": lead, "wide": lead, "near": max(range(len(self.f)), key=lambda i: self.f[i]["tall"])}
@@ -67,17 +86,17 @@ class Cut:
         return last[-1]
 
     def turn(self, key, n):
-        """0, 1, 2 ... round and round"""
-        self.n[key] = self.n.get(key, -1) + 1
+        """0, 1, 2 ... round and round; where it starts is the seed's choice"""
+        self.n[key] = self.n.get(key, -1 if key in ("before", "camera") else self.r.randrange(max(1, n)) - 1) + 1
         return self.n[key] % max(1, n)
 
     def camera(self, dur, slide):
         """movement carries over the cut: one shot leaves gathering speed, the next lands from the same side"""
         k = self.turn("camera", 2)
         if k == 0:
-            self.flow = -self.flow
             m = self.fresh("land", [x for x in self.st["moves"] if x in ("settle", "swing", "drift")] or ["settle"])
         else:
+            self.flow = -self.flow          # turned here, so the shot that leaves and the one that lands after it go the same way
             m = self.fresh("leave", [x for x in self.st["moves"] if x in ("rush", "surge", "steady", "drift")] or ["drift"])
         sp = self.st.get("speeds", ["normal"])
         v = "ramp-down" if k == 0 and "ramp-down" in sp else "ramp-up" if k and "ramp-up" in sp and dur > 1 else self.r.choice([x for x in sp if x[:4] != "ramp"] or ["normal"])
@@ -89,36 +108,117 @@ class Cut:
     # --- the kinds of shot
     def macro(self, dur, before=False):
         clip = "near" if self.np > 2 and self.r.random() < .5 else self.turn("near", self.np)
-        a, b = self.fresh("way", self.seen_points(clip, [("top", "shoulder"), ("shoulder", "corner"), ("left", "heart"), ("corner", "right"), ("low", "heart"), ("base", "low")]))
+        ways = lambda c: [w for w in self.seen_points(c, [("top", "shoulder"), ("shoulder", "corner"), ("left", "heart"), ("corner", "right"), ("low", "heart"), ("base", "low")]) if (self.which(c), w) not in self.ways]
+        clip = next((c for c in [clip, *range(self.np)] if ways(c)), None)
+        if clip is None:                    # every detail of every clip was on screen: start again
+            self.ways, clip = set(), self.turn("near", self.np)
+        a, b = self.fresh("way", ways(clip))
+        self.ways.add((self.which(clip), (a, b)))
         T = self.r.randint(1420, 1680)
+        if not before:          # in full light: long enough to look at, no larger than its pixels carry; in a flash, right up to it
+            T = int(max(1250, min(T, 2.2 * self.f[self.which(clip)]["px"]))) if dur > 1.1 else self.r.randint(1500, 1900)
         c = self.camera(dur, 0)
         c.pop("slide")
         return dict(shot="product", clip=clip, size=[T, int(T * self.r.choice([.90, .93, 1.07]))],
                     at=[a, b], y=960, **c, **{"from": r3(self.r.uniform(0, 3))}, **self.light(before))
 
     def close(self, dur, before=False):
-        T, clip = self.r.randint(940, 1180), self.turn("mid", self.np)
+        T, clip = self.r.randint(920, 1090), self.turn("mid", self.np)
         return dict(shot="product", clip=clip, size=[T, int(T * self.r.choice([.90, 1.08]))], at=self.fresh("mid at", self.seen_points(clip, ["shoulder", "heart", "top", "low"])),
                     **self.camera(dur, 110), **{"from": r3(self.r.uniform(0, 3))}, **self.light(before))
 
+    def left(self, what):
+        """may this picture come once more?"""
+        return self.used.get(what, 0) < self.cap
+
     def whole(self, dur, before=False):
+        if not before and not self.left("whole"):
+            return self.close(dur) if self.r.random() < .5 else self.macro(dur)
         T = self.r.randint(600, 740)
         return dict(shot="product", clip=self.turn("far", self.np), size=[T, int(T * self.r.choice([.90, 1.09]))], y=self.r.choice([980, 1040]), dust=self.st.get("dust", 0),
                     **self.camera(dur, 130), **{"from": r3(self.r.uniform(0, 3))}, **self.light(before))
 
     def wide(self, dur, before=False):
+        if not before and not self.left("whole"):
+            return self.close(dur)
         T = self.r.randint(460, 540)
         return dict(shot="product", clip="wide", size=[int(T * 1.12), T], y=1080, dust=self.st.get("dust", 0), **self.camera(dur, 60), **self.light(before))
+
+    def place(self, i):
+        """a material that comes back shows another part of itself, or, without the pixels for that, another second. None: it has been seen enough"""
+        n, x = self.used.get(("tex", i), 0), self.t[i]
+        room = 2.5 / x["enlarged"]
+        if n >= (self.cap if room >= 1.45 else 2):
+            return None
+        self.used["tex", i] = n + 1
+        if n == 0 or room < 1.45:
+            return dict(zoom=None, **{"from": 0. if n == 0 else 3.})
+        d = .26 if x["zoom"] <= 1.3 else .10 / x["zoom"]        # a crop chosen by hand hides something: stay near it
+        (dx, dy), (ex, ey) = [((-d, -d), (d * .4, -d * .2)), ((d, d), (-d * .3, d * .4)), ((d, -d), (d * .2, d * .5)), ((-d, d), (-d * .5, -d * .3))][(n + self.n.setdefault("corner", self.r.randrange(4))) % 4]
+        fx, fy = x["focus"]
+        z = self.r.uniform(1.45, min(room, 1.9))
+        return dict(zoom=[r3(z), r3(z * .92)], at=[[r3(clip(fx + dx, 0, 1)), r3(clip(fy + dy, 0, 1))], [r3(clip(fx + ex, 0, 1)), r3(clip(fy + ey, 0, 1))]], **{"from": r3(1.7 * n)})
 
     def mat(self, dur, before=False, i=None):
         z = self.r.uniform(1.05, 1.5)
         c = self.camera(dur, 0)
-        d = dict(shot="material", clip=self.turn("mat", max(self.nt, 2)) if i is None else i, zoom=[r3(z), r3(z * self.r.choice([.88, 1.14]))], move=c["move"], speed=c["speed"], side=self.r.choice(["left", "right"]))
+        own = i is None
+        i = self.turn("mat", max(self.nt, 2)) if own else i
+        spot = self.place(i) if i < self.nt else {}
+        if spot is None and own:
+            i = next((k for k in range(self.nt) if (spot := self.place(k)) is not None), None)
+            if i is None:
+                return self.close(dur, before) if self.r.random() < .4 else self.macro(dur, before)
+        d = dict(shot="material", clip=i, zoom=[r3(z), r3(z * self.r.choice([.88, 1.14]))], move=c["move"], speed=c["speed"], side=self.r.choice(["left", "right"]))
+        d.update({k: v for k, v in (spot or {}).items() if v})
+        if i < self.nt and self.t[i].get("moment") is not None and self.used.get(("tex", i)) == 1:
+            d.update(self.timed(self.t[i]["moment"], dur, .5))
         if before:
             d["level"] = "low"
         elif self.r.random() < .5:
             d["light"] = self.fresh("mat light", [x for x in self.st["bright"] if x in ("leaves", "water", "window", "blinds", "sun", "clean", "dusk", "gels")] or ["sun"])
         return d
+
+    def more(self):
+        """is there a material left that has not been seen enough?"""
+        return any(self.used.get(("tex", i), 0) < (self.cap if 2.5 / x["enlarged"] >= 1.45 else 2) for i, x in enumerate(self.t))
+
+    def breath(self):
+        n = self.used["air"] = self.used.get("air", 0) + 1
+        z = self.r.uniform(1.1, 1.5)
+        return dict(shot="air", zoom=[r3(z), r3(z * 1.12)], light=self.fresh("air light", ["sun", "clean", "dusk"]), side=self.r.choice(["left", "right"]), **{"from": r3(2.2 * n)})
+
+    def next(self, k, dur):
+        """the next picture of the run, or None: nothing new is left, so the shot before it stays longer. Two close views of the product in a row are enough"""
+        last = self.shots[-1]
+        air = self.air and self.used.get("air", 0) < 2 and last["shot"] != "air"
+        if k == "mat" and not self.more():
+            k = "air" if air else "macro"
+        if k in ("whole", "wide") and not self.left("whole"):
+            k = "close"
+        if k in ("macro", "close") and self.near >= 2:
+            k = "mat" if self.more() else "air" if air else "wide" if self.left("whole") else None
+            if k is None and self.now - last["t"] + dur > self.long:         # held long enough: two details side by side, or one more
+                k = "macro" if dur < 1.1 or last["shot"] == "split" else "split"
+        if k is None:
+            return None, ""
+        self.near = self.near + 1 if k in ("macro", "close") else 0
+        if k == "split":
+            return self.special(k, dur), k
+        return self.breath() if k == "air" else getattr(self, k)(dur), {"macro": "near", "close": "nearer", "whole": "the whole", "wide": "far", "mat": "material", "air": "air"}[k]
+
+    def timed(self, moment, dur, share):
+        """the clip second at which the shot must start for its moment to fall after this share of the shot"""
+        return {"speed": "normal", "from": r3(max(0, moment - share * dur * .9))}
+
+    def event(self, dur, share=.72):
+        """the clip in which something happens, timed so that it happens just before the cut (share 1 is the cut itself)"""
+        i = next((i for i, x in enumerate(self.t) if x.get("moment") is not None), None)
+        if i is not None:
+            d = {**self.mat(dur, True, i), **self.timed(self.t[i]["moment"], dur, share), "move": "drift", "zoom": [1.02, 1.12]}
+            return {k: v for k, v in d.items() if k != "at"}
+        i = next(i for i, x in enumerate(self.f) if x.get("moment") is not None)
+        return dict(shot="product", clip=i, size=[1000, 1080], at="top", y=900, move="drift", **{**self.timed(self.f[i]["moment"], dur, share), **self.light(True)})
 
     def stage(self, dur, ground=None):
         T = self.r.randint(700, 860)
@@ -140,11 +240,24 @@ class Cut:
             return dict(shot="inset", parts=[self.mat(dur), self.close(dur)])
         if kind == "panels":
             return dict(shot="panels", step=r3(max(.24, dur / 5)), base=self.macro(dur), parts=[self.mat(dur), self.macro(dur), self.mat(dur)])
-        return self.stage(dur)
+        return self.stage(dur) if self.left("whole") else self.special("split", dur)
+
+    def rooms(self, room):
+        """the same framing of the product in every set it was filmed in, a beat or less each: it stands still and its world jumps. Then a hold.
+        Only with three sets or more, and once: with two it is a stutter"""
+        d = self.g / 2 if self.g / 2 >= .45 else self.g
+        sets = list({f["src"]: i for i, f in reversed(list(enumerate(self.f))) if not (f["black"] or f["wide"] or "shoulder" in f["dim"])}.values())[::-1]
+        k = self.r.randrange(max(1, len(sets)))
+        sets = (sets[k:] + sets[:k])[:6]
+        if len(sets) < 3 or len(sets) * d + 2 * self.g > room:
+            return []
+        same = dict(at="shoulder", y=1000, slide=int(self.flow * 130), **self.light(False))
+        return [(d, dict(shot="product", clip=i, size=[1000, 1060], move=["rush", "settle"][n % 2], speed="normal", **{"from": .5}, **same)) for n, i in enumerate(sets)]
 
     def add(self, t, shot, why, glue=None, dur=9., before=False):
         """glue: None picks a transition by the style's weights; short shots and neighbours of a transition stay plain"""
         shot = self.fitted(shot, before)
+        self.used["whole"] = self.used.get("whole", 0) + sum(x[0] == "whole" for x in pictures(shot))
         if glue is None:
             w = self.st.get("cuts", {})
             prev = self.shots[-1].get("in") if self.shots else None
@@ -204,11 +317,20 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     pace = st.get("pace", [2.4, 1.3])
     tempo = sp.get("tempo") or st.get("tempo", "burst")
     word = dict(text="$word", style=st.get("word", "rise"), place="behind", size=250, **{"in": .3, "out": "cut"})
+    lead = c.f[c.names["lead"]]
+    happens = any(x.get("moment") is not None for x in [*c.f, *c.t])
+    story = "event" if happens and r.random() < .7 else "reveal"        # what happens causes the lift; else the light alone opens it
 
     # --- before the lift: near, dark, in pieces
-    early = lift >= 6.5 and st.get("word_at", "before") == "before"
+    early = lift >= 6.5 and st.get("word_at", "before") == "before" and story == "reveal"
     wl = max(2, round(clip(.30 * lift, 2.2, 3.4) / g)) * g if early else 0
-    first = sorted(slots(r, lift - wl, g, pace[0], st.get("tempo_in", "stairs")), reverse=True)      # longest first: it tightens towards the word
+    if story == "event":
+        wl = max(2, round(clip(.35 * lift, 1.6, 2.8) / g)) * g
+        wl = lift if lift - wl < 1.2 else wl            # a very short film opens on the event
+    run = 3 * max(.4, g / 2) if pace[0] < 1.6 and lift - wl > 4.5 and r.random() < .4 else 0            # a quick film may open on three fragments
+    first = [run / 3] * 3 * bool(run) + sorted(slots(r, lift - wl - run, g, pace[0], st.get("tempo_in", "stairs")), reverse=True) * (lift - wl > .1)      # longest first: it tightens towards the word
+    while first and L < 20 and first[0] > 3:            # nobody waits three seconds for a short film to begin
+        first[:1] = [first[0] / 2] * 2
     t = 0.
     for i, d in enumerate(first):
         kind = "macro" if i == 0 else ["mat", "macro", "air", "close"][c.turn("before", 4)]
@@ -216,7 +338,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
             kind = "mat"
         if kind == "air" and not air:
             kind = "mat"
-        if i == 1 and st.get("open") == "panels" and d >= 1.2:
+        if i == 0 and happens and story == "reveal":
+            s, why = c.event(d, .1), "already moving: something happens at once"
+        elif i == 1 and st.get("open") == "panels" and d >= 1.2:
             s, why = {**c.special("panels", d), "base": c.macro(d, True), "parts": [c.mat(d, True), c.macro(d, True), c.mat(d, True)]}, "pieces arriving on the beat"
         elif kind == "air":
             s, why = {"shot": "air"}, "a breath"
@@ -228,9 +352,17 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         t += d
     if early:
         s = c.whole(wl, True)
-        s.update(clip="lead", light=st.get("word_light", "glimpse"), size=[640, 590], y=1050, type=[word])
+        s.update(clip="lead", light=st.get("word_light", "glimpse"))
         s.pop("slide")
-        c.add(lift - wl, s, "the whole, dim, with the word", dur=wl, before=True)
+        if lead["wide"] or not lead["mask"]:
+            s.update(size=[640, 590], y=1050, type=[word])
+        elif lead["held"]:              # a hand reaches above it: the word goes in front, where the picture is calm
+            s.update(size=[1180, 1090], at="heart", y=960, type=[{**{k: v for k, v in word.items() if k != "place"}, "y": "auto"}])
+        else:                           # near enough to hold the whole product back for later
+            s.update(size=[1350, 1250], at="top", y=900, type=[word])
+        c.add(lift - wl, s, "its top, dim, with the word", dur=wl, before=True)
+    if story == "event":
+        c.add(lift - wl, c.event(wl), "it happens", "cut", dur=wl, before=True)
 
     # --- the lift
     t, stop = lift, end
@@ -238,11 +370,22 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         opening = 0
     else:
         opening = max(2, round(clip(pace[1] * 1.7, 1.5, 2.8) / g)) * g
+    k = next((i for i, x in enumerate(c.t) if x.get("moment") is not None), None)
+    centre = {"center": [r3(v) for v in c.t[k]["focus"]]} if k is not None else {}
+    if story == "event" and k is not None and k + 1 < textures and t + 3 * g < end - g:         # what came of it, in full light, then the product that did it
+        d = max(2, round(1.7 / g)) * g
+        s = {**c.mat(d, i=k + 1), **centre, "light": "clean", "move": "settle", "type": [{**{a: b for a, b in word.items() if a != "place"}, "y": "auto"}]}
+        c.add(t, s, "what it does, and the music opens", "iris")
+        t, centre = t + d, {}
+        early = True                    # the word has been said
+        opening = max(opening, 2 * g)
     if opening and t + opening < end - g:
         s = c.stage(opening) if st.get("lift_shot") == "stage" else {**c.whole(opening), "clip": "lead", "light": st.get("lift_light", "dawn"), "size": [800, 700]}
         if not early:
             s["type"] = [word]
-        c.add(t, s, "the music opens and so does the light", "cut")
+        if story == "event" and t == lift:
+            s.update(centre)
+        c.add(t, s, "the music opens and so does the light", "iris" if story == "event" and t == lift else "cut")
         t += opening
 
     # --- the words
@@ -253,6 +396,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         if how == "worlds":
             z = [r3(x) for x in (1.08, 1.22, 1.34, 1.1, 1.3)]
             ps = [dict(shot="material", clip=i % max(1, textures or 3), zoom=[z[(i + j) % 5], r3(z[(i + j) % 5] * (.92 if j else 1.08))], side=["left", "right"][(i + j) % 2], move="settle") for i in range(notes) for j in (0, 1)]
+            for j, p in enumerate(ps):          # the second look at a material is another part of it; seen enough, it simply stays
+                spot = c.place(p["clip"]) if textures else {}
+                p.update(ps[j - 1] if spot is None and j % 2 else {k: v for k, v in (spot or {}).items() if v})
             c.add(t, dict(shot="worlds", clip="lead", parts=ps, type=[dict(text=n, label=f"$label{i+1}", style=nt, place="behind", size=330, **{"in": r3(i * nl + .02), "out": r3((i + 1) * nl - .32)}) for i, n in enumerate(names)]),
                   "the product holds still, its world changes on the beat", "cut")
             t += notes * nl
@@ -267,6 +413,8 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
                 big = dict(text=n, label=f"$label{i+1}", style=nt, size=300, **{"in": .06, "out": "cut"})
                 if how == "stage":
                     s = {**c.stage(nl, st.get("grounds", ["bone", "stone", "sand"])[i % len(st.get("grounds", "abc"))]), "type": [{**big, "place": "behind"}]}
+                    if i % 2 and not lead["wide"]:              # every other one close, so the same picture does not come three times
+                        s.update(size=[1180, 1240], at="top", y=1000)
                 elif how == "cards":
                     s = dict(shot="card", ground=st.get("grounds", ["ink"])[i % len(st.get("grounds", ["ink"]))], fill=c.mat(nl, i=i), type=[{**{k: v for k, v in big.items() if k != "out"}, "size": 420, "y": 1060, "room": 900, "in": 0}])
                 elif how == "pages":
@@ -280,6 +428,12 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
 
     # --- the run to the end: near and far in turn, quicker and quicker, one breath in a long film
     order = st.get("order", ["macro", "whole", "mat", "close", "special", "wide", "macro", "mat"])
+    k = r.randrange(len(order))
+    order = order[k:] + order[:k]
+    if how != "worlds" and pace[1] < 1.9 and r.random() < .7:
+        for d, s in c.rooms(min(stop - t, 15)):
+            c.add(t, s, "one framing, another room", "cut", dur=d)
+            t, c.near = t + d, 2
     if stop - t > .3 * g:
         parts = [(t, stop, False)]
         if stop - t > 15:
@@ -288,9 +442,10 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
             parts = [(t, m, False), (m, m + b, True), (m + b, stop, False)]
         for a, z, breath in parts:
             if breath:
-                s = c.wide(z - a) if r.random() < .6 or not air else {"shot": "air"}
-                if s["shot"] == "product":
+                s = c.wide(z - a) if c.left("whole") and (r.random() < .6 or not air) else c.breath() if air and c.shots[-1]["shot"] != "air" else c.mat(z - a)
+                if s["shot"] != "air":
                     s.update(move="drift", speed="slow")
+                c.near = 0
                 c.add(a, s, "a breath: one slow shot before the last climb", "mix" if "mix" in st.get("cuts", {}) else "cut")
                 continue
             ds = slots(r, z - a, g, pace[1], tempo)
@@ -303,12 +458,19 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
                         d += ds.pop(0)
                     if d < need:
                         k = "close"
-                s, why = (c.special(sk, d), sk) if k == "special" else (getattr(c, k)(d), {"macro": "near", "close": "nearer", "whole": "the whole", "wide": "far", "mat": "material"}[k])
-                c.add(a, s, why, dur=d)
+                c.now = a
+                if k == "special":
+                    s, why, c.near = c.special(sk, d), sk, 0
+                else:
+                    s, why = c.next(k, d)
+                if s:
+                    c.add(a, s, why, dur=d)
                 a += d
 
     # --- the name
     d, how = L - end, st.get("end", "hero")
+    if how == "hero" and L >= 10 and r.random() < .25:
+        how = "near"                    # now and then the camera comes closer instead of pulling back
     at = r3(name - end)
     title = dict(text="$brand", label="$date", style=st.get("name_type", "track"), place="behind", size=322, **{"in": at})
     if how == "page":
@@ -323,7 +485,7 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     if textures == 0 and products == 1:
         s.pop("in", None)
     c.add(end, s, "one long shot to the whole product, and the name", st.get("end_cut", "cut"))
-    out = dict(style=st["name"], length=L, lift=r3(lift), name=r3(name), music=tr["id"] or "own", beat=r3(g), look=st.get("look", "natural"), tempo=tempo, pulse=st.get("pulse", .010), glow=st.get("glow", .05), ticks=st.get("ticks", False))
+    out = dict(style=st["name"], length=L, lift=r3(lift), name=r3(name), music=tr["id"] or "own", beat=r3(g), look=st.get("look", "natural"), tempo=tempo, story=story, pulse=st.get("pulse", .010), glow=st.get("glow", .05), ticks=st.get("ticks", False))
     for k in ("font", "label_font"):
         if st.get(k):
             out[k] = st[k]

@@ -136,6 +136,8 @@ def read_spec(path, model=None, length=None, seed=None):
         c["root"], c["path"] = sp["root"], os.path.join(sp["root"], c["src"])
         if not os.path.isfile(c["path"]):
             die(f'{c["id"]}: no such file {c["src"]}')
+        if "moment" in c and not (isinstance(c["moment"], (int, float)) and 0 <= c["moment"] <= 8):
+            die(f'{c["id"]}: moment is a second from 0 to 8, counted from the clip\'s "from"')
     return sp, clips
 
 
@@ -169,7 +171,12 @@ def save(d, path):
     tmp = f"{path}.{os.getpid()}.tmp"       # two runs on one brief must not share it
     with open(tmp, "w") as f:
         json.dump(d, f)
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except PermissionError:         # Windows: another run on the same clips is reading the file it has just written
+        if not os.path.isfile(path):
+            raise
+        os.remove(tmp)
 
 
 def hdr(c):
@@ -438,13 +445,17 @@ def load_clips(sp, clips):
     for c in clips:
         d, m = cut(c, work)
         c.update(m, dir=d)
-        key = json.dumps([11, c["role"], c.get("box"), c.get("outline"), c.get("stand")])      # raise the number when the measuring below changes
+        key = json.dumps([12, c["role"], c.get("box"), c.get("outline"), c.get("stand")])      # raise the number when the measuring below changes
         f = os.path.join(d, hashlib.sha1(key.encode()).hexdigest()[:8])
         if c.get("box"):
             c["bx"] = px(c, c["box"])
         if not os.path.isfile(f + ".json"):
             med = np.median(np.array([raw(d, i) for i in sorted({int(v) for v in np.linspace(1, c["n"], 9)})]), 0).astype(np.uint8)
             i = dict(p90=float(np.percentile(((med[::4, ::4] / 255.) ** 2.2).mean(2), 90)), moving=False, matte="")
+            if c["n"] > 25:         # the second with the most movement, light changes left out: where to look for something that happens
+                g = [cv2.imread(os.path.join(d, f"{k:04d}.jpg"), cv2.IMREAD_REDUCED_GRAYSCALE_8).astype(np.float32) for k in range(1, c["n"] + 1, 3)]
+                v = np.convolve([np.abs((b - b.mean()) - (a - a.mean())).mean() for a, b in zip(g, g[1:])], np.ones(3) / 3, "same")
+                i["busy"] = round(float((np.argmax(v) + .5) * 3 / SFPS), 1) if v.max() > 1.6 * np.median(v) + .15 else None
             if c.get("box"):        # how bright its own strong colour already is: dark footage is raised, but never until a red car turns pink
                 x0, y0, x1, y1 = [int(max(0, v)) for v in c["bx"]]
                 v = (med[y0:y1:4, x0:x1:4].reshape(-1, 3) / 255.) ** 2.2
@@ -846,8 +857,8 @@ def murky(c, at, T=1500):
     return np.percentile(c["small"][max(v, 0):v + h + 1, max(u, 0):u + w + 1], 75) < .012
 
 
-def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, rate=.9, ease=None, ts=0.):
-    """material i in close-up; without that clip, a macro of the product stands in"""
+def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, rate=.9, ease=None, ts=0., at=None):
+    """material i in close-up; without that clip, a macro of the product stands in. at: two points of its picture (0 to 1) to travel between, else its `focus`"""
     c = S["tex"][i] if i < len(S["tex"]) else None
     if c is None:
         a = [(.5, .16), (.35, .55), (.6, .85)][i % 3]
@@ -856,13 +867,13 @@ def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, ra
             c, a = next(((q, a) for q in S["prod"] if not murky(q, a)), (c, [(.94, .06), (.06, .92), (.94, .94)][i % 3]))
         return prod(c, 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, ease=ease, lit=lit if lit else strip(dir, 130, 1.3) if amb < .1 else sun(dir, 280, 1.2, amb=amb + .05))
     fx, fy = c.get("focus", [50, 50])
-    ax, ay = fx / 100 * c["sw"] - c["x0"], fy / 100 * c["h"]
+    (ax, ay), (bx, by) = [(x * c["sw"] - c["x0"], y * c["h"]) for x, y in at or [(fx / 100, fy / 100)] * 2]
     cover = max(W / c["w"], H / c["h"]) * c.get("zoom", 1.0)
 
     def f(t, u):
         p = ease(u) if ease else ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
         q = ss(cl(u / dur))
-        M = place(c, cover * lerp(z0, z1, p), ax, ay, 540 + dir * 40 * (.5 - q), 960)
+        M = place(c, cover * lerp(z0, z1, p), lerp(ax, bx, p), lerp(ay, by, p), 540 + dir * 40 * (.5 - q), 960)
         im = warp(frame(c, ts + u * rate), M)
         if c.get("cool"):
             l = im.mean(2, keepdims=True)
@@ -1223,13 +1234,13 @@ def setup(path, model, length=None, seed=None):
     S["matted"] = [c for c in S["prod"] if c["mask"]]
     air = next((c for c in clips if c["role"] == "air"), None)
 
-    def air_shot(dur):
+    def air_shot(dur, z=(1.05, 1.12), ts=0., lit=None):
         if air is None:
-            return prod(pick(1), 1250, 1330, dur, at=(.5, .75), ts=2., lit=strip(-1, 110))
+            return prod(pick(1), 1250, 1330, dur, at=(.5, .75), ts=2., lit=lit or strip(-1, 110))
         S["tex"].append(air)
-        f = tex(len(S["tex"]) - 1, 1.05, 1.12, dur, amb=.02, inten=.17, wide=330)
+        f = tex(len(S["tex"]) - 1, *z, dur, amb=.02, inten=.17, wide=330, lit=lit, ts=ts)
         S["tex"].pop()
-        return f
+        return (lambda t, u: f(t, u) * .55) if lit else f         # smoke before a pale wall must stay smoke
     S["air"], S["airy"] = air_shot, air is not None
     a = sp.get("accent")
     S["accent"] = None
@@ -1424,20 +1435,23 @@ def prep(sp, clips):
         if c.get("box"):
             a = [int(v / 100 * (w if i % 2 == 0 else 720)) for i, v in enumerate(c["box"])]
             cv2.rectangle(im, (a[0], a[1]), (a[2], a[3]), (0, 255, 0), 2)
-        if c["n"] > 1:              # what happens in the clip: four moments, in seconds as `from` counts them in a shot
+        if c["n"] > 1:              # what happens in the clip: eight moments, in seconds as `from` and `moment` count them
             row = []
-            for i in range(4):
-                k = round(i * (c["n"] - 1) / 3)
-                q = cv2.resize(raw(c["dir"], 1 + k), (w * (i + 1) // 4 - w * i // 4, 180))
+            for i in range(8):
+                k = round(i * (c["n"] - 1) / 7)
+                a = w * (i % 4 + 1) // 4 - w * (i % 4) // 4
+                q = raw(c["dir"], 1 + k)
+                q = q[:, max(0, (q.shape[1] - q.shape[0] * a // 180) // 2):][:, :q.shape[0] * a // 180]
+                q = cv2.resize(q, (a, 180), interpolation=cv2.INTER_AREA)
                 cv2.putText(q, f"{k / SFPS:.1f}s", (3, 13), 0, .4, (0, 255, 255), 1, cv2.LINE_AA)
                 row.append(q)
-            im = np.vstack([im, np.hstack(row)])
+            im = np.vstack([im, np.hstack(row[:4]), np.hstack(row[4:])])
         else:
-            im = np.vstack([im, np.zeros((180, w, 3), np.uint8)])
+            im = np.vstack([im, np.zeros((360, w, 3), np.uint8)])
         head = np.zeros((26, w, 3), np.uint8)
         cv2.putText(head, c["id"], (6, 18), 0, .5, (255, 255, 255), 1, cv2.LINE_AA)
         tiles.append(np.vstack([head, im, np.zeros((0, w, 3), np.uint8)]))
-        line = f'{c["id"]:10s} {c["src"]}  enlarged {c["enlarged"]:.2f}x  light {c["gain"]:.2f}x'
+        line = f'{c["id"]:10s} {c["src"]}  enlarged {c["enlarged"]:.2f}x  light {c["gain"]:.2f}x' + (f'  most movement at {c["busy"]} s' if c.get("busy") else "")
         if hdr(c):
             warn.append(f'{c["id"]}: an HDR clip, its colours come out paler; film with HDR video switched off in the camera settings if you can')
         if c["role"] == "product":

@@ -59,9 +59,10 @@ A shot that serves none of the three goes out, however good it looks.
 | `t` | second it starts; it lasts until the next one |
 | `shot` | what kind; `list shots` says what each takes |
 | `clip` | product shots: a number from 0, or `"lead"`, `"near"`, `"wide"`. `material`: the number of a texture; a number past your last texture gives a macro of the product |
-| `from` | second inside the clip where the shot starts (0 to 8); `prep.jpg` shows four moments of every clip. Use it to take two different shots from one clip |
+| `from` | second inside the clip where the shot starts (0 to 8); `prep.jpg` shows eight moments of every clip. Use it to take two different shots from one clip |
 | `size` | product shots: height of the product on screen in px, from and to, 150 to 2600. 1500 is a macro, 1000 close, 650 the whole, 480 far |
 | `zoom` | `material`: enlargement from and to; 1 fills the frame |
+| `at` on a `material` | `[x, y]` from 0 to 1 of its own picture, or two to travel between. With `zoom` 1.5 a second look at the same clip becomes another picture |
 | `level` | `material`: `"low"` before the lift, `"full"` (normal) after it |
 | `y` | px from the top (of 1920) where the `at` point sits; about 1000 is the middle, more leaves room for a word above |
 | `at` | the point of the product in the middle of the screen, one or two to travel between (`list points`, or `[x, y]` from 0 to 1 inside its box). The box is read once: if the product travels through the clip, choose `from` near the moment you framed |
@@ -154,6 +155,21 @@ At most three kinds in one film, and never two visible joins in a row.
 | over 60 s | chapters: write it by hand, each chapter with its own light and tempo. Bundled tracks run about 45 s after their lift; use the person's own music for more |
 
 A longer film needs more pictures, not longer shots. With one photo stay under 20 s and say why.
+
+## Things that happen
+
+A film of light passing over a thing that stands still is pretty and forgettable. In the measured brand films something happens: a device comes apart, a hand puts it down and heads turn. Give every film one.
+
+| Recipe | How |
+|---|---|
+| **What happens opens the film's light** | the clip with the `moment` just before the lift, `from` = moment minus 0.7 of the shot's length, `iris` at the lift from the place where it happens, then its result in full light, then the product. The director does this when a clip has a `moment` |
+| **One framing, other rooms** | three or more product clips, the same `size` ([1000, 1060]), `at`, `y`, `light` and `side`, only `clip` changes, each half a beat to a beat, then a hold of two seconds. The product stands still and its world jumps. Never with fewer than three clips, once per film |
+| **The word that stays** | the same word in the same place over three shots: the first with `"out": "cut"`, the others with `"in": -1.1` and no entrance to see. The picture changes, the word does not |
+| **Two of a kind** | two `stage` shots side by side in a `split`, the same size, two grounds: two colours, or before and after |
+| **Three fragments** | a fast film may open on three shots of half a beat each, then a hold of two seconds |
+| **Same place, other part** | a material comes back with another `at`, `zoom` 1.5 and a later `from`. If it cannot carry that (small file), show the product instead |
+
+How often a picture may come back before the name: the whole product three times, one material three times, each time another part of it. Over 45 s once more. If you run out, hold a shot longer; do not repeat.
 
 ## Starting points
 
