@@ -595,7 +595,7 @@ def card(s, dur, t0):
 def split(s, dur, t0):
     """two pictures side by side or one over the other, sliding in from opposite ends"""
     a, b = parts(s, (2,), dur, t0)
-    g, gap, cols = ground(s.get("ground", "ink")), s.get("gap", 10), s.get("way", "rows") == "columns"
+    g, gap, cols = ground(s.get("ground", "ink")), int(s.get("gap", 10)), s.get("way", "rows") == "columns"
 
     def f(t, u):
         p = eo(cl(u / .6))
@@ -618,7 +618,7 @@ def split(s, dur, t0):
 def grid(s, dur, t0):
     """the first picture fills the frame; the others take their places over it, one per step, while it draws back into its own"""
     ps = parts(s, (4, 6), dur, t0)
-    g, gap, step = ground(s.get("ground", "ink")), s.get("gap", 10), s.get("step", .375)
+    g, gap, step = ground(s.get("ground", "ink")), int(s.get("gap", 10)), s.get("step", .375)
     rows = len(ps) // 2
     w, h = (W - 3 * gap) // 2, (H - (rows + 1) * gap) // rows
     order = [0, 3, 1, 2] if rows == 2 else [0, 3, 4, 1, 2, 5]

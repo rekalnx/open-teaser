@@ -179,6 +179,11 @@ def free(d):
         cut = director.plan({**sp0, "length": 24, "seed": seed}, film.styles()["velocity"], film.tracks(), 3, 3, True, True, facts)
         assert not [s for s in cut["shots"] if s.get("clip") == 1 and any(x.get("place") == "behind" for x in s.get("type", []))], f"seed {seed}: a word behind a clip without an outline"
         assert any(s.get("clip") == 2 and "from" in s for s in cut["shots"]), f"seed {seed}: the clip in which something happens was swapped"
+    # a hand holds it: no light that draws the outline, not even where something happens
+    facts["product"][2] = {**facts["product"][2], "black": False, "own": 1., "held": True}
+    for seed in range(1, 17):
+        cut = director.plan({**sp0, "length": 24, "seed": seed}, film.styles()["noir"], film.tracks(), 3, 3, True, True, facts)
+        assert not [s for s in cut["shots"] if s.get("clip") == 2 and s.get("light") in ("whisper", "silhouette", "eclipse")], f"seed {seed}: the outline is drawn across the fingers"
 
 
 def joins(d):

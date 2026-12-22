@@ -44,7 +44,7 @@ def main():
     kit = open(os.path.join(HERE, "..", "bank", "kit", "teaser-kit.js"), encoding="utf-8").read()
     kit = {k: set(re.findall(r'\b%s\("(\w+)"' % SHELF.get(k, "-") + r"|TK\.%s\.(\w+) = " % k, kit)) for k in ("move", "trans", "type", "end", "fx", "rig")}
     kit = {k: {a or b for a, b in v} for k, v in kit.items()}
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         os.chdir(d)
         for k, c in (("hero", "0x806040"), ("detail-a", "0x405060"), ("detail-b", "0x605040")):
             ff("-f", "lavfi", "-i", "color=%s:s=1200x1600" % c, "-frames:v", "1", k + ".jpg")
@@ -56,9 +56,9 @@ def main():
         ff("-display_rotation", "90", "-i", "lying.mp4", "-c", "copy", "phone.mp4")
         one, three = {"hero": "hero.jpg"}, {k: k + ".jpg" for k in ("hero", "detail-a", "detail-b")}
 
-        jobs = [(s, f, L, n, p) for s in STYLES for f, L, n, p in (("9:16", 10, "one", one), ("9:16", 15, "three", three), ("16:9", 20, "three", three))]
+        jobs = [(s, f, L, n, p) for s in STYLES for f, L, n, p in (("9:16", 10, "one", one), ("9:16", 12, "three", three), ("9:16", 15, "three", three), ("16:9", 20, "three", three))]
         with ThreadPoolExecutor(6) as ex:
-            res = list(ex.map(lambda j: build(d, "%s-%s-%s" % (j[0], j[1].replace(":", "x"), j[3]), style=j[0], format=j[1], length=j[2], assets=j[4]), jobs))
+            res = list(ex.map(lambda j: build(d, "%s-%d" % (j[0], j[2]), style=j[0], format=j[1], length=j[2], assets=j[4]), jobs))
         for (s, f, L, n, p), (code, said, b, html) in zip(jobs, res):
             at = "%s %s %d s, pack of %s" % (s, f, L, n)
             assert code == 0, at + ": " + said

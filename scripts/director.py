@@ -77,9 +77,20 @@ class Cut:
             s = {k: v for k, v in s.items() if k != "at"} | {"clip": other} if other is not None else {**self.macro(2., True), **{k: s[k] for k in ("type", "in", "center") if k in s}}
         if s.get("shot") != "product":
             return s
-        if s.get("happens"):            # what happens is in this clip and in this light, however dark it is
-            return {k: v for k, v in s.items() if k != "happens"}
-        i = self.which(s.get("clip", 0))
+        happens, i = s.get("happens"), self.which(s.get("clip", 0))
+        if happens:            # what happens is in this clip and in this light, however dark it is
+            s = {k: v for k, v in s.items() if k != "happens"}
+        else:
+            s, i = self.shown(s, i, before)
+        if self.f[i]["held"] and s.get("light") in ("whisper", "silhouette", "eclipse"):       # they draw the outline, and that one runs across fingers
+            s = {**s, "light": ["strip", "moon"][self.turn("held", 2)]}
+        if happens or not self.f[i]["wide"] or i not in self.free or (max(s["size"]) > 1200 and s.get("move") != "pull"):
+            return s
+        s = {k: v for k, v in s.items() if k not in ("dust", "sway", "from")}
+        return {**s, "shot": "stage", "size": [min(v, 900) for v in s["size"]], "clip": i, "ground": "ink" if before else self.fresh("wide ground", [g for g in self.st.get("grounds", []) if g not in ("ink", "night")] + ["stone"])}
+
+    def shown(self, s, i, before):
+        """the shot on a clip that can be seen at this point of the film, in a light that shows it"""
         now = [k for k, f in enumerate(self.f) if not f.get("after")]
         if before and i not in now and now:
             i = now[self.turn("not yet", len(now))]
@@ -92,12 +103,7 @@ class Cut:
             s = {**s, "light": ["silhouette", "eclipse"][self.turn("ink", 2)]}
         elif before and self.f[i].get("own", 1) < .05 and s.get("light") == "whisper":      # and a dark one needs a lamp that tells more
             s = {**s, "light": "glimpse"}
-        if self.f[i]["held"] and s.get("light") in ("whisper", "silhouette", "eclipse"):       # they draw the outline, and that one runs across fingers
-            s = {**s, "light": ["strip", "moon"][self.turn("held", 2)]}
-        if not self.f[i]["wide"] or i not in self.free or (max(s["size"]) > 1200 and s.get("move") != "pull"):
-            return s
-        s = {k: v for k, v in s.items() if k not in ("dust", "sway", "from")}
-        return {**s, "shot": "stage", "size": [min(v, 900) for v in s["size"]], "clip": i, "ground": "ink" if before else self.fresh("wide ground", [g for g in self.st.get("grounds", []) if g not in ("ink", "night")] + ["stone"])}
+        return s, i
 
     def seen_points(self, clip, ways):
         """close-ups that show something: a flat black product has it at its corners only"""
