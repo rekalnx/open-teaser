@@ -102,6 +102,7 @@ class Cut:
             i = now[self.turn("not yet", len(now))]
             s = {**s, "clip": i}
         light = [k for k, f in enumerate(self.f) if not f["black"]]
+        light = [k for k in light if k in now] or light if before else light
         if self.f[i]["black"] and light:            # before the lift as well: its rim alone is a black picture with a thread in it
             i = light[self.turn("light", len(light))]
             s = {**s, "clip": i, **({"at": self.seen_points(i, [("top", "shoulder"), ("left", "heart"), ("base", "low")])[0]} if s.get("at") and max(s["size"]) > 1200 else {})}
@@ -114,7 +115,7 @@ class Cut:
     def seen_points(self, clip, ways):
         """close-ups that show something: a flat black product has it at its corners only"""
         dim = self.f[self.which(clip)]["dim"]
-        ok = [w for w in ways if not any(p in dim for p in ([w] if isinstance(w, str) else w))]
+        ok = [w for w in ways if not any(p in dim for p in ([w] if isinstance(w, str) else w))] if self.f[self.which(clip)].get("own", 1) >= .012 else []
         return ok or ([(.94, .08), (.06, .92)] if isinstance(ways[0], str) else [((.94, .06), (.62, .05)), ((.06, .94), (.07, .60)), ((.94, .94), (.93, .62))])
 
     def fresh(self, key, pool):
@@ -304,7 +305,8 @@ class Cut:
             p = dict(shot="product", clip=i, size=[800, 760], y=1000, move="drift")
             return dict(shot="compare", way=self.fresh("compare", ["columns", "rows"]), parts=[{**p, "light": "moon"}, {**p, **self.light(False)}])
         if kind in ("lineup", "plinth", "float") and self.left("whole") and self.free:
-            s = dict(shot=kind, clip=i if i in self.free else self.free[self.turn("cut out", len(self.free))], light=self.fresh("stage light", self.st.get("stage_light", ["clean", "sun", "window"])), side=self.r.choice(["left", "right"]), **wall())
+            k = self.which(i)
+            s = dict(shot=kind, clip=k if k in self.free else self.free[self.turn("cut out", len(self.free))], light=self.fresh("stage light", self.st.get("stage_light", ["clean", "sun", "window"])), side=self.r.choice(["left", "right"]), **wall())
             return {**s, "step": r3(self.g)} if kind == "lineup" else s
         return self.stage(dur) if self.left("whole") else self.special("split", dur)
 
@@ -369,6 +371,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         g *= 2
     while g > .9:
         g /= 2
+    clash = {k for x in (facts or {}).get("product", []) for k in x.get("clash", [])}
+    if clash and st.get("grounds"):         # a red car on a red wall is a pair of wheels
+        st = {**st, "grounds": [k for k in st["grounds"] if k not in clash] or st["grounds"]}
     c = Cut(sp, st, r, products, textures, air, outlines, g, facts)
     short = L < 10                                  # room for one dark detail, the word at the lift, a quick picture and the name
     lift = max(1.5, min(.25 * L, tr["before"])) if short else clip(st.get("lift", .33) * L, min(3., L * .3, tr["before"]), min(tr["before"], L * .45))
@@ -385,6 +390,8 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         name = min(on, key=lambda n: abs(n - name), default=name)
     land = clip((name - end) / .82, 1., 4.4)        # the camera is all but still when the name comes
     notes, how = len(sp["notes"]), st.get("notes", "worlds")
+    if how == "worlds" and not textures and c.free:            # its worlds would be made of the product itself, blurred behind the product
+        how = "stage"
     nl = max(2, round(clip(1.45 * st.get("pace", [2, 1.3])[1] / 1.3, 1.05, 2.) / g)) * g
     if notes * nl > .5 * (end - lift):              # a short film: quicker words, but never too quick to read
         nl = max(1, round(.5 * (end - lift) / notes / g)) * g
@@ -401,13 +408,14 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
 
     # --- before the lift: near, dark, in pieces
     early = lift >= 6.5 and st.get("word_at", "before") == "before" and story == "reveal"
-    wl = max(2, round(clip(.30 * lift, 2.2, 3.4) / g)) * g if early else 0
+    wl = max(max(2, round(clip(.30 * lift, 2.2, 3.4) / g)) * g, said) if early else 0
     if story == "event":
         wl = max(2, round(clip(.35 * lift, 1.6, 2.8) / g)) * g
         wl = lift if lift - wl < 1.2 else wl            # a very short film opens on the event
     run = 3 * max(.4, g / 2) if pace[0] < 1.6 and lift - wl > 4.5 and r.random() < .4 else 0            # a quick film may open on three fragments
     first = [run / 3] * 3 * bool(run) + sorted(slots(r, lift - wl - run, g, pace[0], st.get("tempo_in", "stairs")), reverse=True) * (lift - wl > .1)      # longest first: it tightens towards the word
-    while first and L < 20 and first[0] > 3:            # nobody waits three seconds for a short film to begin
+    dusk = next((i for i in c.free if not c.f[i].get("after")), None) if st.get("open") == "shadow" and L >= 10 and not (happens and story == "reveal") else None
+    while first and (L < 20 or dusk is not None) and first[0] > 3:            # nobody waits three seconds for a short film to begin, or for a shadow
         first[:1] = [first[0] / 2] * 2
     rest = [max(1, round(d / g * 2)) * g / 2 for d in first[1:]]        # the music's grid hangs from the lift: what does not fit it goes into the first shot
     if first and .4 <= lift - wl - sum(rest) <= (first[0] + g if L >= 20 else 3):
@@ -419,8 +427,8 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
             kind = "mat"
         if kind == "air" and not air:
             kind = "mat"
-        if i == 0 and st.get("open") == "shadow" and c.free and L >= 10:
-            s, why = dict(shot="shadow", clip=c.free[0], ground=st.get("wall", "clay"), side=c.r.choice(["left", "right"])), "not the product yet: only its shadow"
+        if i == 0 and dusk is not None:
+            s, why = dict(shot="shadow", clip=dusk, ground=st.get("wall", "clay"), side=c.r.choice(["left", "right"])), "not the product yet: only its shadow"
         elif i == 0 and happens and story == "reveal":
             s, why = c.event(d, .1), "already moving: something happens at once"
         elif i == 1 and st.get("open") == "panels" and d >= 1.2:
@@ -429,8 +437,8 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
             s, why = {"shot": "air"}, "a breath"
         else:
             s, why = getattr(c, kind)(d, True), "only an edge, a piece" if kind != "mat" else "what it is made of, hardly lit"
-        if i == 0 and st.get("line_at") == "open":
-            s["type"] = [dict(text="$line", style=st.get("line", "track"), size=64, y=1560, **{"in": .5, "out": "cut"})]
+        if i == 0 and st.get("line_at") == "open" and d >= reading(st.get("line", "track"), sp["line"], .5) - .2:
+            s["type"] = [dict(text="$line", style=st.get("line", "track"), size=64, y="auto" if s["shot"] == "product" and c.f[c.which(s["clip"])]["held"] else 1560, **{"in": .5, "out": "cut"})]
         c.add(t, s, why, dur=d, before=True)
         t += d
     if early:
@@ -500,7 +508,10 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
             t += d
         elif how == "callouts":
             d = min(max(3, round((1.6 + .5 * notes) / g)) * g, room)
-            c.add(t, dict(shot="callouts", clip="lead" if c.later is None else c.later, light="halo", side=c.r.choice(["left", "right"])), "what is what: a thin line from the product to each word", "cut")
+            k = "lead" if c.later is None else c.later
+            if c.f[c.which(k)]["black"]:
+                k = next((i for i, x in enumerate(c.f) if not x["black"]), k)
+            c.add(t, dict(shot="callouts", clip=k, light="halo", side=c.r.choice(["left", "right"])), "what is what: a thin line from the product to each word", "cut")
             t += d
         else:
             for i, n in enumerate(names):

@@ -112,7 +112,7 @@ references/                 film (the film engine), cuts (cutting freely), brief
 scripts/film.py             film engine: prep, list, show, plan, stills, draft, final
 scripts/director.py         writes a shot list from a style, a length and a track
 scripts/cuts.py             what a shot list can say: lights, moves, shots, joins, type, looks
-scripts/test_film.py        its self-check, about two minutes
+scripts/test_film.py        its self-check, about three minutes
 scripts/test_build.py       the composer's self-check, about a minute
 scripts/build.py            composer: style + pack + copy + music -> HyperFrames project
 docs/                       the pictures of this page

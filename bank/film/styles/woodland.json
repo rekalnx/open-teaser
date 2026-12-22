@@ -22,7 +22,7 @@
  "note_type": "settle",
  "special": ["inset", "loupe", "split", "panels"],
  "end": "hero",
- "end_light": "rays",
+ "end_light": "sun",
  "name_type": "settle",
  "grounds": ["moss", "espresso", "sage"],
  "stage_light": ["rays", "halo"]

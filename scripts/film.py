@@ -14,6 +14,7 @@ Briefs: references/film.md. Cuts: references/cuts.md. Needs ffmpeg, numpy, scipy
 """
 import argparse
 import contextlib
+import difflib
 import functools
 import hashlib
 import json
@@ -173,7 +174,8 @@ def copy(sp):
     """every letter the film may show"""
     def typed(s):
         for y in s.get("type") or [] if isinstance(s, dict) else []:
-            yield from (str(y[k]) for k in ("text", "label") if isinstance(y, dict) and y.get(k) and not str(y[k]).startswith("$"))
+            yield from (str(y[k]) for k in ("text", "label") if isinstance(y, dict) and y.get(k) and not re.fullmatch(r"\$\w+", str(y[k])))
+        yield from (str(m["text"]) for m in s.get("marks") or [] if isinstance(m, dict) and m.get("text") and not re.fullmatch(r"\$\w+", str(m["text"]))) if isinstance(s, dict) and isinstance(s.get("marks"), list) else ()
         for x in [*(s.get("parts") or []), *(s.get(k) for k in ("base", "picture", "fill"))] if isinstance(s, dict) else []:
             yield from typed(x)
     txt = "".join([sp["brand"], sp["word"], sp["line"], sp["date"], sp["kind"], sp["note_label"], sp["folio"], *sp["notes"]])
@@ -871,6 +873,17 @@ def capline(c, M):
 room = lambda c, M: bool(c["mask"]) and capline(c, M) > 440         # type can stand behind the product
 
 
+PALE = .24          # linear light: from here on light letters lose their edge
+
+
+def bright(im, a):
+    """how bright the picture is where the word stands"""
+    return float((im.mean(2) * a).sum()) / max(float(a.sum()), 1.) if a.max() > .1 else 0.
+
+
+stamped = lambda im, a: im * (1 - .92 * a[..., None]) + INKD * a[..., None]          # dark letters on a bright wall
+
+
 def under(im, L, a, whole, ink):
     """type standing in the set behind the product: lit by the same beam, with the wall darkened behind it when the wall is bright"""
     w = float(a.sum())
@@ -940,8 +953,15 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
     cam = lambda p, u=0.: place(c, s0 * (s1 / s0) ** p, lerp(x0, x1, lerp(at[0], to[0], p)), lerp(y0, y1, lerp(at[1], to[1], p)),
                                 540 + slide * (.5 - p) + (sway * (np.sin(1.7 * u) + .4 * np.sin(3.1 * u + 1)) if sway else 0), y + (sway * .7 * np.sin(2.3 * u + 2) if sway else 0))
     behind = room(c, cam(1))       # decided once, by the framing the shot settles on
+    inks = {}
 
-    def f(t, u):
+    def printed(who, t, u):
+        """light letters sink into a bright wall: there the word is printed dark. Decided once a shot, when the word stands"""
+        if who not in inks:
+            inks[who] = f(t - u + .7 * dur, .7 * dur, who) > PALE
+        return inks[who]
+
+    def f(t, u, ask=None):
         p = curve(u) if curve else ease(u) if ease else ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
         M, now = cam(p, u), rate * settle * .5 * (1 - cl(u / settle)) ** 2 if still and settle else 0 if still else ts + (clock(u) if clock else u * rate)
         g, cz = lit(ss(cl(u / dur)), u), 1 - close(t) if close else 1
@@ -970,12 +990,17 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
             im = cv2.multiply(im, L)
         a = wd(t, capline(c, M) if behind else min(max(capline(c, M), 440), 700)) if wd else None
         if a is not None and behind:
-            im = under(im, L, a * (1 - m), a, ink)
+            if ask == "behind":
+                return bright(im, a * (1 - m))
+            im = under(im, L, a * (1 - m), a, ink) if not printed("behind", t, u) else stamped(im, a * (1 - m))
         if motes:
             im = dust(im, L, t, motes, 1 - m if m is not None else 1)
-        if a is not None and not behind:
-            im = typ(im, a * cz)
-        return typ(im, front(t, M) * cz) if front else im
+        for who, w in (("cap", a if not behind else None), ("front", front(t, M) if front else None)):
+            if w is not None:
+                if ask == who:
+                    return bright(im, w)
+                im = typ(im, w * cz) if not printed(who, t, u) else stamped(im, w)
+        return im
     return f
 
 
@@ -1399,15 +1424,16 @@ def setup(path, model=None, length=None, seed=None, beat=None):
     cut = sp.get("cut")
     if not cut and not sp.get("style") and any(c["wide"] for c in S["prod"]):
         sp["style"] = styles()[sp["model"]]         # the three fixed films frame an upright product; a wide one gets a planned film of the same name
+    say = not multiprocessing.parent_process() and not S.get("mute")
     if not cut and sp.get("style"):
         import cuts
         import director
         cut = director.plan(sp, sp["style"], tracks(), len(S["prod"]), len(S["tex"]), air is not None, bool(S["matted"]), cuts.facts())
-        if cut.get("left_out") and not multiprocessing.parent_process():
+        if cut.get("left_out") and say:
             print(f'left out, {sp["length"]:g} s has no time to read them: {", ".join(cut["left_out"])}. A longer film has room for more of them')
-        if cut.get("no_kind") and not multiprocessing.parent_process():
+        if cut.get("no_kind") and say:
             print(f'not in this cut: the kind "{sp["kind"]}". To show it, add {{"text": "$kind", "style": "label", "size": 40, "y": {1520 if cut["shots"][-1]["shot"] == "page" else 1590}}} to the `type` of the shot with the name')
-        if cut.get("no_line") and not multiprocessing.parent_process():
+        if cut.get("no_line") and say:
             print(f'not in this cut: the line "{sp["line"]}". To show it, give a calm shot of 2.5 s or more this `type`: {{"text": "$line", "style": "track", "size": 64, "y": 1540}}')
     if not cut:
         S["segs"] = {"calm": calm, "rhythm": rhythm, "editorial": editorial}[sp["model"]]()
@@ -1489,7 +1515,8 @@ def score(sp):
     """the film's track: samples, the second it opens up, the caption credit"""
     m, mu = S["film"], sp.get("music", "auto")
     if isinstance(mu, str):
-        b = {x["id"]: x for x in tracks()}.get(m["music"] if mu == "auto" else mu) or die(f'no track "{mu}": film.py list music shows them')
+        ids, mu = {x["id"]: x for x in tracks()}, m["music"] if mu == "auto" else mu
+        b = ids.get(mu) or die(f'no track "{mu}"' + "".join(f'; did you mean "{x}"?' for x in difflib.get_close_matches(str(mu), ids, 1)) + " film.py list music shows them")
         x = decode(os.path.join(BANK, "music", b["file"]))
         x = longer(x[:int((b["lift"] + b["after"]) * SR)] if b["after"] < END - m["at"] else x, b["lift"], END - m["at"] + .5, b["bpm"])
         return x, b["lift"], f'Music: "{b["title"]}" by {b.get("by", "Scott Buckley (www.scottbuckley.com.au)")}, {b.get("licence", "CC BY 4.0")}'
@@ -1683,7 +1710,8 @@ def prep(sp, clips):
                 a = w * (i % 4 + 1) // 4 - w * (i % 4) // 4
                 q = raw(c["dir"], 1 + k)
                 q = q[:, max(0, (q.shape[1] - q.shape[0] * a // 180) // 2):][:, :q.shape[0] * a // 180]
-                q = cv2.resize(q, (a, 180), interpolation=cv2.INTER_AREA)
+                q = cv2.resize(q, (min(a, max(1, q.shape[1] * 180 // q.shape[0])), 180), interpolation=cv2.INTER_AREA)
+                q = cv2.copyMakeBorder(q, 0, 0, 0, a - q.shape[1], cv2.BORDER_CONSTANT)
                 cv2.putText(q, f"{k / SFPS:.1f}s", (3, 13), 0, .4, (0, 255, 255), 1, cv2.LINE_AA)
                 row.append(q)
             im = np.vstack([im, np.hstack(row[:4]), np.hstack(row[4:])])
@@ -1692,7 +1720,7 @@ def prep(sp, clips):
         head = np.zeros((26, w, 3), np.uint8)
         cv2.putText(head, c["id"], (6, 18), 0, .5, (255, 255, 255), 1, cv2.LINE_AA)
         tiles.append(np.vstack([head, im, np.zeros((0, w, 3), np.uint8)]))
-        line = f'{c["id"]:10s} {c["src"]}  enlarged {c["enlarged"]:.2f}x  light {c["gain"]:.2f}x' + (f'  most movement at {c["busy"]} s' if c.get("busy") else "")
+        line = f'{c["id"]:10s} (clip {int(c["id"].split("-")[1]) - 1}) {c["src"]}  enlarged {c["enlarged"]:.2f}x  light {c["gain"]:.2f}x' + (f'  most movement at {c["busy"]} s' if c.get("busy") else "")
         if hdr(c):
             warn.append(f'{c["id"]}: an HDR clip, its colours come out paler; film with HDR video switched off in the camera settings if you can')
         if c["role"] == "product":
@@ -1843,6 +1871,7 @@ def main():
     if a.cmd == "prep":
         return prep(sp, clips)
     readable(sp)
+    S["mute"] = a.cmd == "show"
     setup((sp, clips))          # cuts the clips once, before the workers start
     brief = ((sp, clips), None, None, None, S.get("beat"))
     n = a.workers or workers()
@@ -1856,6 +1885,9 @@ def main():
     if a.cmd == "show":
         import cuts
         return cuts.show(a.more[0] if a.more else "lights", brief, n, a.out)
+    if a.cmd in ("stills", "draft") and sp.get("cut"):
+        import cuts
+        cuts.advice(sp["cut"])
     if a.cmd == "stills":
         ts = [float(x) for x in a.more] or shot_times(S["segs"])
         with pool(n, *brief) as P:

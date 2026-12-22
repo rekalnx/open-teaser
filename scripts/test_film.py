@@ -90,7 +90,7 @@ def free(d):
     assert next(t["before"] for t in film.tracks() if t["id"] == shown["music"]) > shown["lift"] - .5
     bpm = {t["id"]: t["bpm"] for t in film.tracks()}
     for name, st in film.styles().items():
-        for length in (6, 15, 30, 47, 60, 180):
+        for length in (6, 15, 20, 24, 30, 47, 60, 180):
             for seed in (1, 2):
                 for pack in ((6, 3, True, True), (1, 0, False, False)):
                     film.S["spec"] = {**sp0, "product": sp0["product"][:1] * pack[0]}
@@ -106,7 +106,7 @@ def free(d):
                             shown += sp0["notes"]
                             assert b - a > 2.2, f"{name} {length} s: three words in {b - a:.2f} s"
                         for x in s.get("type", []):
-                            if x.get("text", "").startswith(("$word", "$note")):
+                            if x.get("text", "").startswith(("$word", "$note", "$line")):
                                 word, out = cuts.words(x["text"]), x.get("out", b - a)
                                 whole = (b - a - .35 if out == "cut" else out) - x["in"] - (director.reading(x["style"], word, 0) - .77)
                                 shown.append(word)
@@ -129,6 +129,16 @@ def free(d):
         cut = director.plan({**sp0, "length": 24, "seed": seed, "style": film.styles()["sunlit"]}, film.styles()["sunlit"], film.tracks(), 3, 3, True, True, facts)
         ts = [s["t"] for s in cut["shots"]] + [24]
         assert any(s["shot"] == "material" and s.get("clip") == 0 and s.get("from", 0) <= 4 <= s.get("from", 0) + .9 * (b - a) for s, a, b in zip(cut["shots"], ts, ts[1:])), f"seed {seed}: the moment is not in the film"
+    P = lambda i, **k: {**facts["product"][0], "src": str(i), **k}
+    for name, st in film.styles().items():             # what comes after stays hidden until the lift, and a black product is not named in the dark
+        for seed in range(1, 5):
+            for pack in ([P(0, after=True), P(1), P(2)], [P(0, black=True), P(1, after=True), P(2)]):
+                cut = director.plan({**sp0, "length": 24, "seed": seed, "style": st}, st, film.tracks(), 3, 2, True, True, dict(product=pack, texture=facts["texture"][1:], names=dict(lead=0, wide=0, near=0)))
+                late = next(i for i, x in enumerate(pack) if x.get("after"))
+                for x in cut["shots"]:
+                    clip = {"lead": 0, "wide": 0, "near": 0}.get(x.get("clip"), x.get("clip"))
+                    assert x["t"] >= cut["lift"] or x["shot"] not in ("product", "stage", "shadow") or clip % 3 != late, f"{name} seed {seed}: the clip marked \"after\" is there at {x['t']} s"
+                    assert x["shot"] != "callouts" or not pack[clip % 3]["black"], f"{name} seed {seed}: words that name parts of a black shape"
     for m, length in (("noir", "12"), ("street", "17.5"), ("studio", "47")):
         plan = os.path.join(d, m + ".json")
         write()
@@ -150,7 +160,7 @@ def free(d):
     for says, wrong in (("side is", dict(side="lft")), ("turn is", dict(turn=3)), ("slide is", dict(slide="50")), ("type is a list", dict(type={"text": "a"})), ("place is", dict(type=[{"text": "a", "place": "back"}])),
                         ("fill is a shot", dict(shot="card", fill="p.png")), ("box of a page", dict(shot="page", picture={}, box=[10, 20, 90, 80])), ("step is", dict(shot="panels", base={}, parts=[{}, {}, {}], step=0)), ("gap is", dict(shot="split", parts=[{}, {}], gap=900)),
                         ("zoom is", dict(shot="material", zoom=[1.2])), ("zoom is", dict(shot="material", zoom=1.2)), ("not percent", dict(at=[50, 40])), ("at is", dict(at=[])), ("at is", dict(at=.5)), ("land is", dict(move="pull", land=0)), ("way is", dict(shot="split", way="diagonal", parts=[{}, {}])),
-                        ("marks are up to", dict(shot="callouts", marks=[{"at": "top"}])), ("form is", dict(shot="arch", form="star", picture={})), ("parts of a lineup", dict(shot="lineup", parts=[{}, {}])), ("grows upwards", dict(type=[{"text": "a", "style": "echo", "label": "b"}])),
+                        ("a seventh of its width", dict(type=[{"text": "a", "style": "circle", "size": 400}])), ("number", dict(type=[{"text": "a", "x": None}])), ("marks are up to", dict(shot="callouts", marks=[{"at": "top"}])), ("form is", dict(shot="arch", form="star", picture={})), ("parts of a lineup", dict(shot="lineup", parts=[{}, {}])), ("grows upwards", dict(type=[{"text": "a", "style": "echo", "label": "b"}])),
                         ("a sound belongs", dict(shot="split", parts=[{"sound": "hit"}, {}])), ('"in" is', dict(type=[{**word, "in": "0.3"}])), ('"out" is', dict(type=[{**word, "out": "end"}])), ('"size" is', dict(type=[{**word, "size": "big"}])), ("size is the height", dict(type=[{**word, "size": -5}])),
                         ("size is", dict(size=[900])), ("size is", dict(size="big")), ("clip is", dict(clip=None)), ('its start "t"', dict(t="x"))):
         try:
@@ -204,6 +214,13 @@ def bank(d):
             assert t.std() > 3 and t.mean() > 2.5, f"{kind}: picture {i + 1} is empty ({t.mean():.1f}, {t.std():.1f})"
     film, cuts, _ = engine()
     film.setup(spec, "studio", 12)
+    for k in cuts.LIGHTS:                # no pattern of light jumps, however long the shot
+        for d in (-1, 1):
+            lit = cuts.LIGHTS[k][0](d)
+            seen = [lit(i / 120, 2 + i / 10)["gobo"] for i in range(121)]
+            if seen[0] is not None:
+                steps = [float(np.abs(a[::4, ::4] - b[::4, ::4]).mean()) for a, b in zip(seen, seen[1:])]
+                assert max(steps) < .04 + 2.5 * np.median(steps), f"{k}: the light jumps by {max(steps):.2f} at {2.1 + np.argmax(steps) / 10:.1f} s, it moves by {np.median(steps):.3f}"
     for k, (f, _) in cuts.TYPE.items():
         for text, z in (("a", 38), ("Qg / two words", 160)) if f else (("", 90),):
             for t in (-1, .01, .7, 9):
@@ -369,6 +386,8 @@ def safety(d):
     assert 'set "font" in film.json' in run("prep", spec, ok=False)
     write(brand="سلام")
     assert "right to left" in run("prep", spec, ok=False)
+    write(cut={"length": 8, "lift": 3, "name": 6, "shots": [{"t": 0, "shot": "callouts", "marks": [{"at": "top", "text": "日本"}]}, {"t": 3}]})
+    assert "no glyph" in run("stills", spec, ok=False)
     write(product=[{"src": "gone.mp4"}])
     assert "no such file" in run("prep", spec, ok=False)
     write(length=8, model="studio")

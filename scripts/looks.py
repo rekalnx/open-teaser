@@ -87,7 +87,7 @@ LOOKS = {
 }
 
 
-@functools.lru_cache(16)
+@functools.lru_cache(4)
 def curve(name):
     g, y = LOOKS[name][0], F.TONE
     c = g.get("contrast", 0)
@@ -97,7 +97,7 @@ def curve(name):
     return (v + y * (1 - v)).astype(np.float32), cv2.merge([k.astype(np.float32)] * 3)
 
 
-@functools.lru_cache(16)
+@functools.lru_cache(4)
 def dyed(name, accent):
     d = LOOKS[name][0]["dye"]
     if d == "accent":

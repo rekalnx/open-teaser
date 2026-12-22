@@ -34,8 +34,8 @@ def field(seed, scale):
 
 def drift(seed, scale, dx, dy):
     """a piece of that noise, moved by less than a pixel at a time so it never stutters"""
-    M = np.float32([[1, 0, -(qw * .5 + dx % (qw * .4))], [0, 1, -(qh * .5 + dy % (qh * .4))]])
-    return cv2.warpAffine(field(seed, scale), M, (qw, qh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    M = np.float32([[1, 0, -(qw * .5 + dx % (qw * 2))], [0, 1, -(qh * .5 + dy % (qh * 2))]])
+    return cv2.warpAffine(field(seed, scale), M, (qw, qh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)          # the noise repeats after its own size, so it runs on without a seam
 
 
 def turned(deg):
