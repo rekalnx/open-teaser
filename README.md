@@ -2,7 +2,7 @@
 
 A skill for AI agents (Hermes Agent, or any agent that reads `SKILL.md`) that makes short product teasers from real footage and photos. It has two engines:
 
-- **Film engine** (`scripts/film.py`): a 30 s vertical film with sound, in three models. It relights the footage, finds the product's outline, sets type behind the product and lands the cuts on the music. Python only.
+- **Film engine** (`scripts/film.py`): a 30 s vertical film with sound, in three models. It starts in the dark with a light creeping along the product's edge, opens on the music's lift and ends on one long pull back to the name. It relights the footage, sets type behind the product and puts sound under every move. Python only.
 - **Composer** (`scripts/build.py`): 10-24 s, 9:16 or 16:9, many edit styles, written as HTML and rendered to MP4 with [HyperFrames](https://github.com/heygen-com/hyperframes).
 
 The composer works from the product's own pictures: hand it a few photos and a short clip, and it cuts them like a brand film. Shot scales change on every cut, the stills get light sweeps and focus pulls, one word is filled with the product's material, every cut sits on the music's beat, and the name lands on a hard-cut end card. The timings and eases come from frame-by-frame measurements of brand teasers and launch films.

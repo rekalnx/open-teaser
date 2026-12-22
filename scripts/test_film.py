@@ -44,11 +44,13 @@ with tempfile.TemporaryDirectory() as d:
     assert "outline: ok" in run("prep", spec)
     for m in ("calm", "rhythm", "editorial"):
         out = os.path.join(d, m + ".jpg")
-        run("stills", spec, "3.4", "10.5", "13", "17.4", "28", "--model", m, "--out", out)
+        run("stills", spec, "3.4", "10.5", "13", "17.4", "28", "8.6", "--model", m, "--out", out)
         im = cv2.imread(out)
-        for i in range(5):
+        for i in range(6):
             t = im[:480, i * 270:(i + 1) * 270]
             assert t.mean() > 12 and t.std() > 4, f"{m}: picture {i} is empty"
+        dark, lit = im[:480, 1350:1620].mean(), im[:480, 540:810].mean()
+        assert m == "editorial" or lit > dark * 1.3, f"{m}: the light does not open at the lift ({dark:.0f} to {lit:.0f})"
     # a box on bare wall: no outline, and the film must still build with type in front
     write(product=[{"src": "p.png", "box": [34, 35.5, 66, 75.5], "outline": False}])
     assert "no outline" in run("prep", spec)
@@ -59,10 +61,12 @@ with tempfile.TemporaryDirectory() as d:
     sys.path.insert(0, os.path.dirname(FILM))
     import film
     out = os.path.join(d, "mix.wav")
-    write(music={"src": "m.wav"}, model="calm")
+    write(music={"src": "m.wav"}, model="calm", product=[{"src": "p.png", "box": [34, 35.5, 66, 75.5]}])
     sp, _ = film.read_spec(spec)
     x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", wav, "-ac", "2", "-ar", "48000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32).reshape(-1, 2)
     assert film.find_lift(x.astype(float), 10.0) == 20.0
+    film.setup(spec, "calm")
+    assert all(0 < t < film.END and k in film.SOUND for t, k in film.cues())
     film.mix(sp, out)
     assert abs(film.loudness(out) + 14.5) < 1.5
     # bad input stops with a sentence, not a traceback

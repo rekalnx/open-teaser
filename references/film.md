@@ -14,6 +14,16 @@ Use it first whenever the person has pictures of the real product and wants a ve
 
 Not sure: make drafts of two and let the person choose.
 
+## How each film is built
+
+All three hold back, then open. This is what separates a brand film from a slideshow, so do not brief against it.
+
+- **Before the lift** (9 to 12 s): `calm` and `rhythm` sit in a dark room. A small lamp draws the product's edge, a narrow light crosses it, the camera stays close, and the light only grows. The person sees a shape, a cap, a material, and one dim view of the whole. `editorial` holds back on bright paper instead: the frames show materials and close details, never the whole product.
+- **The lift**: the light opens from the outline to full sun in about a second, on the music's own lift. Now the whole product is there.
+- **After it**: close, wide and material shots take turns, each with its own light. The product sits nearer than the wall behind it and moves more, so a locked-off clip gets depth.
+- **The end**: one long pull back from a close view to the whole product, then the name on it for the last four seconds (`editorial` sets the name on its own page first).
+- **Sound follows the picture**: a breath of air on every circle, slat and slide, a low touch when a picture lands on the beat, a deep hit at the lift and the name. The engine reads them off the edit, so they cannot drift, and takes them from `bank/sfx`.
+
 ## What to collect
 
 - **Product, 1-6 clips or photos.** Three to five angles make a good film. With one, the engine fills in with close details, and the film looks thinner: say so. The first clip is the lead: it opens, returns, and carries the name at the end, so it should show the whole product with air above it.
@@ -57,18 +67,18 @@ Put it beside the clips; paths are relative to it.
 ## Steps
 
 1. Write `film.json` without boxes, then `python3 film.py prep film.json`. It writes `prep.jpg`: every clip with a 10 % grid.
-2. **Look at `prep.jpg`**, read each product's box off the grid, add the boxes, run `prep` again. The outline now shows bright on a dark frame. It must hug the product: no missing cap, no piece of wall. If not: tighten the box, add `stand`, draw `outline`, or set it to `false`.
+2. **Look at `prep.jpg`**, read each product's box off the grid, add the boxes, run `prep` again. The outline now shows bright on a dark frame. It must hug the product: no missing cap, no piece of wall. The edge light follows this line, so a mistake here is drawn in light. If not: tighten the box, add `stand`, draw `outline`, or set it to `false`.
 3. `python3 film.py stills film.json` makes one sheet with a frame per shot (about a minute). **Look at every frame**: product whole and lit, words readable and not cut by the product, no other brand, no frame that says nothing. Fix the brief and repeat. `stills film.json 9.5 26.8` shows chosen seconds.
 4. `python3 film.py draft film.json`: the whole film at half size with sound, for the person to approve.
-5. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness). Both must say PASS.
+5. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness). Both must say PASS. A WARN about a dark second after the lift names the second: raise `exposure` on the clip that plays there.
 6. Deliver the file with the caption credit it prints. The three bundled tracks are CC BY: **the credit is required**.
 
-`--model editorial` tries another model on the same brief. A final film takes about 6 minutes with 10 workers on a desktop, a draft about 2, and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.4 GB of memory; the engine picks a number, `--workers 2` lowers it. `scripts/qa.py` is for the composer's films, not for these.
+`--model editorial` tries another model on the same brief. A final film takes about 6 minutes with 10 workers on a desktop, a draft about 2, and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number, `--workers 2` lowers it. `scripts/qa.py` is for the composer's films, not for these.
 
 ## What keeps it good
 
 - Restraint: cuts, slides, circles, slats. No mirrors, no flashes, no stutter, no glass effects.
-- No black screen and no drop in the music in the middle.
+- Dark is not black: before the lift the edge of the product is always visible. No black screen, and no drop in the music in the middle.
 - Every shot moves, and neighbours differ in size and angle.
 - The name arrives in the last four seconds on the product itself, and the film ends moving.
 - Music with space, strings or piano, and one clear lift. No dance, trap or rock for a premium product.

@@ -28,6 +28,7 @@ try:
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
     from scipy.signal import butter, fftconvolve, sosfilt
+    from scipy.special import ndtri
 except ImportError as e:
     sys.exit(f"film.py needs numpy, scipy, opencv and pillow ({e}). Debian/Kali: "
              "sudo apt install python3-numpy python3-scipy python3-opencv python3-pil")
@@ -35,7 +36,7 @@ except ImportError as e:
 cv2.setNumThreads(1)
 W, H, FPS, SFPS, END = 1080, 1920, 30, 25, 30.0
 HERE = os.path.dirname(os.path.abspath(__file__))
-BANK = os.path.join(HERE, "..", "bank", "film")
+BANK, SFX = os.path.join(HERE, "..", "bank", "film"), os.path.join(HERE, "..", "bank", "sfx")
 MODELS = {"calm": dict(at=10.0, name=26.3, fade=26.8), "rhythm": dict(at=9.0, name=26.25, fade=27.0),
           "editorial": dict(at=12.0, name=20.4, fade=27.0)}
 S = {}  # the loaded film: spec, clips, shot list; filled by setup() in every worker
@@ -99,9 +100,10 @@ def missing_glyphs(sp):
 
 def save(d, path):
     """whole or not at all: a stopped run must not leave half a cache file"""
-    with open(path + ".tmp", "w") as f:
+    tmp = f"{path}.{os.getpid()}.tmp"       # two runs on one brief must not share it
+    with open(tmp, "w") as f:
         json.dump(d, f)
-    os.replace(path + ".tmp", path)
+    os.replace(tmp, path)
 
 
 def first_frame(c, out):
@@ -198,25 +200,58 @@ def cutout(im, box):
 def outline(c, med):
     """the product's mask, or None with the reason"""
     if c.get("outline") is False:
-        return None, "off in film.json"
+        return None, None, "off in film.json"
     if c.get("outline"):
         p = np.array([[x / 100 * c["sw"] - c["x0"], y / 100 * c["h"]] for x, y in c["outline"]], np.int32)
         m = cv2.fillPoly(np.zeros(med.shape[:2], np.uint8), [p], 255, cv2.LINE_AA)
     else:
         m = cutout(med, c["bx"])
         if m is None:
-            return None, "nothing found in the box"
+            return None, None, "nothing found in the box"
         x0, y0, x1, y1 = c["bx"]
         ys, xs = np.nonzero(m)
         fill = len(ys) / max(1, (x1 - x0) * (y1 - y0))
         gap = max((xs.min() - x0) / (x1 - x0), (x1 - xs.max()) / (x1 - x0), (ys.min() - y0) / (y1 - y0), (y1 - ys.max()) / (y1 - y0))
         if not .25 < fill < 1.0 or gap > .10:
-            return None, f"unsure (fills {fill:.0%} of the box, misses its edge by {gap:.0%})"
-    if c.get("stand"):
-        s = cutout(med, px(c, c["stand"]))
-        m = m if s is None else np.maximum(m, s)
-    return m, "ok"
+            return None, None, f"unsure (fills {fill:.0%} of the box, misses its edge by {gap:.0%})"
+    s = cutout(med, px(c, c["stand"])) if c.get("stand") else None
+    return m, m if s is None else np.maximum(m, s), "ok"
 
+
+def edges(m):
+    """how strongly each point near the outline faces left/right and up/down: what a light from the side catches. Half size."""
+    m = cv2.resize(m, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+    xs = np.nonzero(m.any(0))[0]
+    w = xs[-1] - xs[0]                                   # the line's weight follows the narrow side of the product
+    f = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), w * .018 + 1)
+    deep = cv2.distanceTransform((f > .5).astype(np.uint8), cv2.DIST_L2, 5)
+    d = np.minimum((w * .018 + 1) * ndtri(np.clip(f, 1e-4, .9999)), deep + 1)     # read off the blur: finer than a pixel, so no steps on slanted sides
+    n = cv2.GaussianBlur(f, (0, 0), w * .02 + 1)
+    gx, gy = cv2.Sobel(n, cv2.CV_32F, 1, 0), cv2.Sobel(n, cv2.CV_32F, 0, 1)
+    g = np.hypot(gx, gy) + 1e-6
+    a = (np.exp(-d / (w * .007 + .7)) + .06 * np.exp(-deep / (w * .04))) * np.clip(d / 2, 0, 1)
+    return cv2.GaussianBlur(np.dstack([-gx / g * a, -gy / g * a]), (0, 0), .8).astype(np.float16)
+
+def track(c, m):
+    """the product's movement from the first frame to each other one (shift, turn, scale), so the outline can follow it"""
+    g = lambda i: cv2.cvtColor(cv2.resize(raw(c["dir"], i), None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+    a = g(1)
+    p0 = cv2.goodFeaturesToTrack(a, 200, .01, 6, mask=cv2.resize(m, a.shape[::-1], interpolation=cv2.INTER_NEAREST))
+    A, out = np.eye(2, 3), [np.eye(2, 3)]
+    p, ok = p0, None if p0 is None else np.ones(len(p0), bool)
+    for i in range(2, c["n"] + 1):
+        b = g(i)
+        if p is not None and ok.sum() >= 8:
+            p, st, _ = cv2.calcOpticalFlowPyrLK(a, b, p.astype(np.float32), None, winSize=(25, 25), maxLevel=3)
+            ok &= st[:, 0] == 1
+            E = cv2.estimateAffinePartial2D(p0[ok], p[ok], ransacReprojThreshold=1.5)[0] if ok.sum() >= 8 else None
+            A = A if E is None else E
+        out.append(A)
+        a = b
+    out = np.array(out)
+    out[:, :, 2] *= 2
+    k = np.hanning(9)[1:-1] / np.hanning(9)[1:-1].sum()
+    return np.stack([np.convolve(np.pad(x, 3, mode="edge"), k, "valid") for x in out.reshape(len(out), 6).T], 1)
 
 def load_clips(sp, clips):
     """cut, measure and outline every clip; cached in <folder of film.json>/film-work"""
@@ -225,7 +260,7 @@ def load_clips(sp, clips):
     for c in clips:
         d, m = cut(c, work)
         c.update(m, dir=d)
-        key = json.dumps([2, c["role"], c.get("box"), c.get("outline"), c.get("stand")])      # raise the number when the measuring below changes
+        key = json.dumps([7, c["role"], c.get("box"), c.get("outline"), c.get("stand")])      # raise the number when the measuring below changes
         f = os.path.join(d, hashlib.sha1(key.encode()).hexdigest()[:8])
         if c.get("box"):
             c["bx"] = px(c, c["box"])
@@ -234,13 +269,18 @@ def load_clips(sp, clips):
             i = dict(p90=float(np.percentile(((med[::4, ::4] / 255.) ** 2.2).mean(2), 90)), moving=False, matte="")
             if c["role"] == "product" and c.get("box"):
                 i["moving"] = moves(c)
-                mk, i["matte"] = outline(c, raw(d, 1) if i["moving"] else med)
+                own, mk, i["matte"] = outline(c, raw(d, 1) if i["moving"] else med)
                 if mk is not None:
+                    np.save(f + ".edge.npy", edges(own))
+                    if i["moving"]:
+                        np.save(f + ".track.npy", track(c, own))
                     cv2.imwrite(f + ".png", mk)
                     i["top"] = int(np.nonzero(mk.any(1))[0][0])
             save(i, f + ".json")
         c.update(json.load(open(f + ".json")))
         c["mask"] = f + ".png" if os.path.isfile(f + ".png") else None
+        c["edge"] = f + ".edge.npy"
+        c["track"] = np.load(f + ".track.npy") if os.path.isfile(f + ".track.npy") else None
         c["gain"] = float(np.clip(.40 / max(c["p90"], .01), .45, 2.2)) * c.get("exposure", 1.0)   # one light level across mixed footage
     return clips
 
@@ -254,26 +294,55 @@ def raw(d, i):
     return im
 
 
+def index(c, t):
+    """clip time to a frame number; short clips play back and forth"""
+    n = c["n"]
+    f = (t * SFPS) % (2 * (n - 1))
+    return f if f <= n - 1 else 2 * (n - 1) - f
+
+
+def follow(c, M, t):
+    """the camera M for anything that belongs to the outline, moved along with the product"""
+    if c["track"] is None:
+        return M
+    A = c["track"][int(round(index(c, t)))].reshape(2, 3)
+    return np.float32(np.c_[M[:, :2] @ A[:, :2], M[:, :2] @ A[:, 2] + M[:, 2]])
+
+
+LIN = (np.arange(256, dtype=np.float32) / 255) ** 2.2
+
+
 def frame(c, t):
-    """linear light at t seconds into the clip; short clips play back and forth"""
+    """linear light at t seconds into the clip"""
     n = c["n"]
     if n == 1:
-        return np.maximum(raw(c["dir"], 1).astype(np.float32) / 255, 0) ** 2.2 * c["gain"]
-    f = (t * SFPS) % (2 * (n - 1))
-    f = f if f <= n - 1 else 2 * (n - 1) - f
+        return cv2.LUT(raw(c["dir"], 1), LIN * np.float32(c["gain"]))
+    f = index(c, t)
     i = min(int(f), n - 2)
     u = f - i
     a = raw(c["dir"], i + 1)
     if u > .05:
         a = cv2.addWeighted(a, 1 - u, raw(c["dir"], i + 2), u, 0)
-    im = (a.astype(np.float32) / 255) ** 2.2 * c["gain"]
-    return im
+    return cv2.LUT(a, LIN * np.float32(c["gain"]))
 
 
 @functools.lru_cache(4)
 def mask(path):
     m = cv2.erode(cv2.imread(path, 0), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))      # inside the edge, so no old background comes along
     return cv2.GaussianBlur(m, (0, 0), 1.2).astype(np.float32) / 255
+
+
+@functools.lru_cache(4)
+def loose(path):
+    """the outline with a little of the wall round it, soft: no edge of the picture beneath shows, no notch where the outline is a pixel tight"""
+    m = mask(path)
+    k = max(3, int(max(m.shape) * .006))
+    return cv2.GaussianBlur(cv2.dilate(m, np.ones((k, k), np.uint8), iterations=2), (0, 0), k * .6)
+
+
+@functools.lru_cache(4)
+def edge(path):
+    return np.load(path).astype(np.float32)
 
 
 def place(c, s, ax, ay, sx, sy):
@@ -313,6 +382,7 @@ def on_screen(c, M, fx=.5, fy=.5):
 # --- light, dust, blur ----------------------------------------------------------------------------------
 WARM, COOL = np.array([.78, .93, 1.06], np.float32), np.array([1.08, 1.0, .86], np.float32)
 INK = np.array([.80, .90, .96], np.float32)
+RIM = np.array([1.0, .93, .86], np.float32)
 
 
 def beam(x0, ang, w):
@@ -321,12 +391,27 @@ def beam(x0, ang, w):
     return 1 / (1 + np.exp(np.clip((d - w) / (w * .15), -30, 30)))
 
 
-def light(amb, *beams):
+def light(amb, *beams, pool=None):
     warm, cool = (WARM, COOL) if S["spec"]["model"] != "editorial" else (WARM.mean(), COOL.mean())
     L = np.full((qh, qw, 3), amb, np.float32) * cool
     for (x0, ang, w, i) in beams:
         L = L + (beam(x0, ang, max(w, 20)) * i)[..., None] * warm
+    if pool:
+        x, y, r, i = pool
+        L = L + (np.exp(-(((XX - x) / r) ** 2 + ((YY - y) / (r * 1.25)) ** 2)) * i)[..., None] * warm
     return cv2.resize(L.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+
+
+YH, XH = np.mgrid[0:H // 2, 0:W // 2].astype(np.float32) * 2
+
+
+def contour(c, M, x, y, i, reach=520):
+    """a small lamp at (x, y) catching the product's edges: it draws the shape before the shape is lit"""
+    e = cv2.warpAffine(edge(c["edge"]), np.float32(np.c_[M[:, :2], M[:, 2] * .5]), (W // 2, H // 2), flags=cv2.INTER_LINEAR)
+    dx, dy = x - XH, y - YH
+    d = np.sqrt(dx * dx + dy * dy) + 1
+    a = np.maximum(0, (e[..., 0] * dx + e[..., 1] * dy) / d) / (1 + (d / reach) ** 2) * i
+    return cv2.resize(a, (W, H), interpolation=cv2.INTER_LINEAR)
 
 
 def blur(im, s):
@@ -458,51 +543,103 @@ def under(im, L, a, whole, ink):
     return im * (1 - e * .94) + INK * e * .62 * ink * np.maximum(L, .32 + .55 * k)
 
 
-def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., rate=.85, amb=.24, bm=(860, 380, 16, 260, 1.1),
-         wd=None, front=None, motes=0, ink=1., curve=None, close=None):
-    """the product at T0 -> T1 px. k: the push lands fast and settles. slide: sideways travel in px. wd(t, y): type on the cap line"""
-    to = to or at
+# A rig lights one shot: q runs 0 to 1 over the shot. It gives the room's level, the sun beams, a pool of light, lamps for the
+# product's edge, and how much of the light reaches the set behind the product.
+def rig(amb=.10, beams=(), pool=None, lamps=(), bg=.5):
+    return lambda q, u: dict(amb=amb(q, u) if callable(amb) else amb, beams=[b(q, u) for b in beams], pool=pool(q, u) if pool else None,
+                             lamps=[a(q, u) for a in lamps], bg=bg(q, u) if callable(bg) else bg)
+
+
+def orbit(a0, a1, i=1.5, r=620, y=950):
+    """a lamp travelling round the product; degrees, 0 from the right, 90 from above"""
+    return lambda q, u: (540 + r * np.cos(np.radians(lerp(a0, a1, q))), y - r * 1.15 * np.sin(np.radians(lerp(a0, a1, q))), i)
+
+
+def whisper(d=1, k=1.):
+    """nearly dark: a lamp draws the outline, the material only hints; k: how much it tells"""
+    return rig(.028 * k, pool=lambda q, u: (540 + d * lerp(-260, 200, q), 900, 420 + 120 * (k - 1), lerp(.01 + .1 * (k - 1), .2 * k, q)), lamps=[orbit(90 + d * 95, 90 - d * 40, 8.)], bg=.4 + .12 * (k - 1))
+
+
+def strip(d=1, w=70, i=1.5, ang=14):
+    """a narrow soft light slides across the product in a dark room"""
+    return rig(.045, beams=[lambda q, u: (540 - d * lerp(560, -420, q), ang * d, lerp(w, w * 1.8, q), i)], lamps=[orbit(90 + d * 70, 90 - d * 60, .9)], bg=.35)
+
+
+def sun(d=1, w=230, i=1.0, ang=15, amb=.10):
+    """hard window light, the set a stop and a half under the product"""
+    return rig(amb, beams=[lambda q, u: (540 + d * lerp(300, -170, q), ang * d, w, i)], lamps=[orbit(90 - d * 60, 90 + d * 10, .5)], bg=.48)
+
+
+def halo(d=1, r=560, i=.95):
+    """a pool of light on the product, the edges of the picture falling away"""
+    return rig(.045, pool=lambda q, u: (540 + d * lerp(-60, 60, q), 930, lerp(r * .8, r, q), i), lamps=[orbit(90 + d * 80, 90 + d * 20, .9)], bg=.6)
+
+
+def dawn(d=1, t=1.2, top=.15):
+    """the lift: from the outline to full light in `t` seconds"""
+    o = lambda u: eo(cl(u / t))
+    return rig(lambda q, u: lerp(.03, top, o(u)), beams=[lambda q, u: (540 + d * 60 * q, 14 * d, lerp(60, 330, o(u)), lerp(1.7, 1.0, o(u)))],
+               lamps=[lambda q, u: (*orbit(150, 40)(q, u)[:2], lerp(2., .5, o(u)))], bg=lambda q, u: lerp(.3, .62, o(u)))
+
+
+def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., rate=.85, lit=None, wd=None, front=None, motes=0, ink=1.,
+         curve=None, close=None, settle=0.):
+    """the product at T0 -> T1 px. k: the push lands fast and settles. slide: sideways travel in px. lit: a rig.
+    wd(t, y): type on the cap line. settle: a moving clip with type behind it runs back to its first frame, where the outline fits, in this time"""
+    to, lit = to or at, lit or sun()
     s0, s1 = sizes(c, T0, T1)
-    if wd:
+    if wd and curve:        # a pull-back: only where it ends has to leave room for the word
+        s1 = headroom(c, y, to[1], s1 * 1.12)[0] / 1.12
+    elif wd:
         s0, s1 = headroom(c, y, at[1], s0, s1)
     still = wd is not None and c["moving"] and c["mask"]     # the outline belongs to the first frame
     x0, y0, x1, y1 = c["bx"]
-    cam = lambda p: place(c, lerp(s0, s1, p), lerp(x0, x1, lerp(at[0], to[0], p)), lerp(y0, y1, lerp(at[1], to[1], p)), 540 + slide * (.5 - p), y)
+
+    cam = lambda p: place(c, s0 * (s1 / s0) ** p, lerp(x0, x1, lerp(at[0], to[0], p)), lerp(y0, y1, lerp(at[1], to[1], p)), 540 + slide * (.5 - p), y)
     behind = room(c, cam(1))       # decided once, by the framing the shot settles on
 
     def f(t, u):
         p = curve(u) if curve else ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
-        M = cam(p)
-        q, cz = ss(cl(u / dur)), 1 - close(t) if close else 1
-        b = bm(u) if callable(bm) else [(lerp(bm[0], bm[1], q), bm[2], bm[3], bm[4])]
-        L = light((amb(p) if callable(amb) else amb) * cz, *[(x, a, w, i * cz) for x, a, w, i in b])
-        im = warp(frame(c, 0 if still else ts + u * rate), M)
-        a = None
-        if wd:
-            a = wd(t, capline(c, M) if behind else min(max(capline(c, M), 440), 700))
-            if behind:
-                im = under(im * L, L, a * (1 - warp(mask(c["mask"]), M)), a, ink)
-                a = None
-            else:
-                im = im * L
+        M, now = cam(p), rate * settle * .5 * (1 - cl(u / settle)) ** 2 if still and settle else 0 if still else ts + u * rate
+        g, cz = lit(ss(cl(u / dur)), u), 1 - close(t) if close else 1
+        L = light(g["amb"] * cz, *[(x, a, w, i * cz) for x, a, w, i in g["beams"]], pool=g["pool"] and (*g["pool"][:3], g["pool"][3] * cz))
+        F = frame(c, now)
+        im, m = warp(F, M), None
+        if c["mask"]:
+            if not c["moving"]:         # depth: the product is nearer than the wall, so the same move changes it more
+                d = 1 + .05 * (p if s1 >= s0 else 1 - p)
+                bx, by = M[:, :2] @ ((x0 + x1) / 2, y1) + M[:, 2]
+                M = np.float32([[M[0, 0] * d, 0, bx + (M[0, 2] - bx) * d], [0, M[1, 1] * d, by + (M[1, 2] - by) * d]])
+            m, b = warp(mask(c["mask"]), M), warp(loose(c["mask"]), M)
+            if not c["moving"]:
+                im = cv2.blendLinear(im, warp(F, M), 1 - b, b)
+            b = blur(m, 36)         # a wide soft border: a tight one draws a bright line round the product on a pale wall
+            G = cv2.multiply(L, three(g["bg"] + (1 - g["bg"]) * b))
+            e = sum(contour(c, follow(c, M, now), *a[:2], a[2] * cz) for a in g["lamps"]) if g["lamps"] else None
+            if e is not None:
+                e = cv2.multiply(e, .22 + .9 * np.minimum(cv2.transform(im, np.full((1, 3), 1 / 3, np.float32)), .8))      # dark rubber answers less than glass
+            im = cv2.multiply(im, G)
+            if e is not None:
+                im = cv2.add(im, cv2.merge([e * float(v) for v in RIM]))
         else:
-            im = im * L
+            im = cv2.multiply(im, L)
+        a = wd(t, capline(c, M) if behind else min(max(capline(c, M), 440), 700)) if wd else None
+        if a is not None and behind:
+            im = under(im, L, a * (1 - m), a, ink)
         if motes:
-            im = dust(im, L, t, motes, 1 - warp(mask(c["mask"]), M) if c["mask"] else 1)
-        if a is not None:
+            im = dust(im, L, t, motes, 1 - m if m is not None else 1)
+        if a is not None and not behind:
             im = typ(im, a * cz)
-        if front:
-            im = typ(im, front(t, M) * cz)
-        return im
+        return typ(im, front(t, M) * cz) if front else im
     return f
 
 
-def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.75):
+def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300):
     """material i in close-up; without that clip, a macro of the product stands in"""
     c = S["tex"][i] if i < len(S["tex"]) else None
     if c is None:
         a = [(.5, .16), (.35, .55), (.6, .85)][i % 3]
-        return prod(pick(i), 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, amb=.14, bm=(540 - dir * 420, 540 + dir * 420, 18, 220, 1.3))
+        return prod(pick(i), 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, lit=strip(dir, 130, 1.3) if amb < .1 else sun(dir, 280, 1.2, amb=amb + .05))
     fx, fy = c.get("focus", [50, 50])
     ax, ay = fx / 100 * c["sw"] - c["x0"], fy / 100 * c["h"]
     cover = max(W / c["w"], H / c["h"]) * c.get("zoom", 1.0)
@@ -515,20 +652,22 @@ def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.75):
         if c.get("cool"):
             l = im.mean(2, keepdims=True)
             im = (l + (im - l) * .5) * np.array([1.10, 1.03, .93], np.float32)
-        return im * light(amb, (540 - dir * lerp(420, -380, q), dir * 18, 300, inten))
+        return im * light(amb, (540 - dir * lerp(420, -300, q), dir * 18, wide, inten))
     return f
 
 
+LOW = dict(amb=.03, inten=.30)         # a material before the lift: the light may only grow until then
 pick = lambda i: S["prod"][i % len(S["prod"])]
 wide = lambda: min(S["matted"] or S["prod"], key=lambda c: (c["bx"][3] - c["bx"][1]) / c["h"])       # the angle with the most air round it
 alt = lambda i, shot, other: shot if i < len(S["prod"]) else other      # a thin pack gets a detail or a material, not the same framing again
 
 
-def detail(y, dur, i=0, T=1550, dir=1):
+def detail(y, dur, i=0, T=1550, dir=1, lit=None):
     """a close pass over part of the product: y 0 is its top, 1 its foot"""
-    return prod(pick(i), T, T * .93, dur, 5., at=(.5 - .1 * dir, y), to=(.5 + .1 * dir, y), y=960, ts=y * 3, amb=.18, bm=(540 - 380 * dir, 540 + 380 * dir, 18 * dir, 240, 1.25))
+    return prod(pick(i), T, T * .93, dur, 5., at=(.5 - .1 * dir, y), to=(.5 + .1 * dir, y), y=960, ts=y * 3, lit=lit or sun(dir, 240, 1.1, amb=.16))
 
 
+near = lambda i: sorted(S["prod"], key=lambda c: c["bx"][1] - c["bx"][3])[i % len(S["prod"])]       # largest in the source first: close shots stay sharp
 behind = lambda i: (S["matted"] or S["prod"])[i % len(S["matted"] or S["prod"])]
 
 
@@ -548,8 +687,11 @@ def lock(c, bgs, step, wd, T=650):
         sh[26:] = m[:-26]
         bg = bgs[i](t, v) * (1 - .55 * blur(sh, 24))[..., None]
         bg = typ(bg, wd(t, max(capline(c, M), 440)))
-        L = light(.24, (lerp(840, 380, ss(cl(u / total))), 16, 260, 1.1))
-        return bg * (1 - m[..., None]) + warp(frame(c, 0 if c["moving"] else u * .85), M) * L * m[..., None]
+        q = u / total
+        o = eo(cl(u / .9))         # the lift: the product opens with the first world
+        L = light(lerp(.04, .16, o), (lerp(800, 420, ss(q)), 16, lerp(80, 270, o), 1.1))
+        e = contour(c, M, *orbit(150, 30, lerp(2., .8, o))(q, u))[..., None] * RIM * .6
+        return bg * (1 - m[..., None]) + (warp(frame(c, 0 if c["moving"] else u * .85), M) * L + e) * m[..., None]
     return f
 
 
@@ -611,32 +753,34 @@ def named(t0):
     return wd
 
 
-def hero(dur, wd=None, i=0, T=(740, 520)):
-    p = lambda u: .78 * eo(cl(u / dur)) + .22 * cl(u / dur)        # lands fast, then keeps drifting to the last frame
-    return prod(behind(i), *T, dur, curve=p, y=1010, ts=1., rate=.7, amb=lambda q: lerp(.14, .28, min(1, q)),
-                bm=lambda u: [(560 + 50 * u, 14, lerp(100, 430, p(u)), lerp(1.8, 1.05, p(u)))], wd=wd, motes=.7, ink=1.2, close=closing)
+def pull(land, dur):
+    """from close to whole in `land` seconds, then a slow drift to the last frame"""
+    return lambda u: .84 * ss(cl(u / land)) + .16 * cl(u / dur)
+
+
+def hero(dur, wd=None, land=3.):
+    return prod(behind(0), 1700, 500, dur, curve=pull(land, dur), at=(.5, .22), to=(.5, .5), y=1010, ts=1., rate=.7, lit=dawn(1, 1.6, .13), wd=wd, motes=.7, ink=1.15, close=closing, settle=land)
 
 
 def calm():
     sp = S["spec"]
     n = sp["notes"]
-    notes = lambda t, M: mx(*[lab(f"0{i+1}   {x}", 40, 540, 300 + 72 * i, t, 12.95 + .25 * i, 13.85 + .05 * i) for i, x in enumerate(n)], rule(420, 660, 480, t, 13.6, .5, 14.0))
+    notes = lambda t, M: mx(*[lab(f"0{i+1}   {x}", 40, 540, 330 + 72 * i, t, 13.0 + .22 * i, 14.3 + .05 * i) for i, x in enumerate(n)], rule(420, 660, 510, t, 13.6, .5, 14.4))
     ws = fits(sp["word"], 230)
+    dark = behind(1)
 
     def kind(t, M):
-        cx, cy = on_screen(pick(1), M)
-        r = min(430, .62 * np.hypot(*(on_screen(pick(1), M, 1, 1)[j] - (cx, cy)[j] for j in (0, 1))) * 1.35)
-        return mx(lab(sp["kind"], 36, 540, 230, t, 6.1, 8.0), rule(450, 630, 262, t, 6.4, 1., 8.0) if sp["kind"] else None, ring(cx, cy, r, t, 6.0, 1.6, 7.9))
-    opening = tex(2, 1.0, 1.55, 3.0)
-    return [(0, lambda t, u: opening(t, u) * ss(cl(u / .5)), None), (3.0, S["air"](2.6), ("iris", 1.1, (540, 960))),
-            (5.6, prod(pick(1), 760, 810, 2.6, slide=240, amb=.34, bm=(900, 300, -16, 300, .8), front=kind, motes=1.1), None),
-            (8.2, prod(pick(0), 980, 840, 1.8, at=(.5, .3), y=960, amb=lambda p: lerp(.05, .17, p), bm=lambda u: [(lerp(-150, 760, ss(cl(u / 1.8))), 16, lerp(90, 260, ss(cl(u / 1.8))), 1.7)]), None),
-            (10.0, prod(pick(3), 720, 760, 2.8, slide=220, y=1060, amb=.30, bm=(150, 950, 14, 320, 1.0), ts=1., motes=.9,
-                        wd=lambda t, y: riser(sp["word"], ws, 540, y - 30, t, 10.3, 12.55)), None),
-            (12.8, prod(wide(), 510, 455, 1.4, y=1130, bm=(950, 350, -20, 340, .9), front=notes, motes=.9), None),
-            (14.2, prod(pick(0), 1350, 1400, 1.4, at=(.32, .6), to=(.44, .6), ts=3., bm=(900, 400, -14, 260, 1.0)), None),
-            (15.6, tex(1, 1.1, 1.3, 2.0, dir=-1), ("slit", .8)), (17.6, prod(pick(1), 520, 565, 2.2, slide=-90, ts=3., bm=(240, 860, 16, 280, 1.15)), None),
-            (19.8, alt(4, prod(pick(4), 780, 830, 1.3, slide=-130, amb=.32), detail(.68, 1.3)), None), (21.1, tex(0, 1.0, 1.1, 1.3), None), (22.4, hero(7.4, named(26.3)), ("iris", 1.0, (540, 1000)))]
+        cx, cy = on_screen(dark, M)
+        a, b = on_screen(dark, M, 1, 1)
+        return mx(lab(sp["kind"], 36, 540, 300, t, 7.7, 9.6), rule(450, 630, 332, t, 8.0, 1., 9.6) if sp["kind"] else None, ring(cx, cy, min(440, 1.22 * np.hypot(a - cx, b - cy)), t, 7.6, 1.8, 9.6))
+    return [(0, prod(pick(0), 1220, 1130, 2.9, at=(.5, .3), y=930, lit=whisper()), None), (2.9, S["air"](2.3), ("iris", 1.1, (540, 960))),
+            (5.2, prod(pick(0), 1500, 1430, 2.2, at=(.4, .62) if S["airy"] else (.5, .2), to=(.52, .6) if S["airy"] else (.5, .27), ts=2., lit=strip()), None),
+            (7.4, prod(dark, 640, 600, 2.6, lit=whisper(-1, 2.4), front=kind), None),
+            (10.0, prod(pick(3), 760, 700, 2.8, slide=120, y=1060, ts=1., motes=.8, lit=dawn(1, 1.3), wd=lambda t, y: riser(sp["word"], ws, 540, y - 30, t, 10.35, 12.5)), None),
+            (12.8, prod(wide(), 520, 465, 2.0, y=1130, lit=halo(-1), front=notes, motes=.9), None),
+            (14.8, prod(pick(0), 1550, 1600, 1.5, at=(.32, .6), to=(.46, .6), ts=3., lit=sun(-1, 200, 1.1)), None),
+            (16.3, tex(1, 1.1, 1.3, 1.7, dir=-1), ("slit", .8)), (18.0, prod(pick(1), 640, 700, 2.0, slide=-90, ts=3., lit=sun(1)), None),
+            (20.0, alt(4, prod(pick(4), 980, 920, 1.2, at=(.5, .4), slide=-120, lit=halo()), detail(.68, 1.2)), None), (21.2, tex(0, 1.0, 1.12, 1.2), None), (22.4, hero(7.6, named(26.3), 3.8), ("iris", 1.0, (540, 1000)))]
 
 
 def rhythm():
@@ -650,7 +794,7 @@ def rhythm():
     nt = [note(0, 9.0, 10.15), note(1, 10.5, 11.65), note(2, 12.0, 13.15)]
     words = lambda t, y: mx(*[f(t, y) for f in nt])
     tz = [(1.08, 1.0), (1.2, 1.12), (1.3, 1.15), (1.1, 1.0), (1.35, 1.2), (1.1, 1.0)]
-    bgs = [tex(j // 2, *tz[j], .75, 6., 1 if j % 2 else -1) for j in range(6)]
+    bgs = [tex(j // 2, *tz[j], .75, 6., 1 if j % 2 else -1, amb=.13, inten=.6) for j in range(6)]
     c = behind(0)
     if c["mask"]:
         bgs = [b if j // 2 < len(S["tex"]) else world(b) for j, b in enumerate(bgs)]
@@ -659,16 +803,18 @@ def rhythm():
         over = lambda f: lambda t, u: typ(f(t, u), words(t, 620))
         mid = [(9.0 + .75 * j, over(bgs[j] if j % 2 == 0 else prod(pick(j // 2), 720, 650, .75, 6., ts=j * .6)), None) for j in range(6)]
     ws = fits(sp["word"], 250)
-    cap = lambda T0, T1, d: prod(pick(0), T0, T1, d, at=(.5, .25), y=960, amb=lambda p: lerp(.05, .17, p), bm=lambda u: [(lerp(-150, 760, ss(cl(u / d))), 16, lerp(90, 260, cl(u / d)), 1.7)])
-    b0 = cap(1620, 1490, 1.5)
-    hits = [(16.5, 2, 1120, 990, .52, None), (17.25, 1, 1000, 875, .4, ("push", .3, 0)), (18.0, 0, 930, 820, .45, None), (18.75, 4, 870, 780, .5, ("push", .3, 1)), (19.5, 3, 720, 610, .5, None), (20.25, 1, 660, 550, .5, ("push", .3, 0))]
-    thin = {0: detail(.72, .75, T=1750), 1: tex(1, 1.6, 1.45, .75, 6.), 3: detail(.12, .75, dir=-1), 4: tex(2, 1.5, 1.35, .75, 6., -1)}
-    return [(0, lambda t, u: b0(t, u) * ss(cl(u / .3)), None),
-            (1.5, panels(cap(1490, 1400, 3.0), [tex(2, 1.15, 1.3, 3.), S["air"](3.), tex(1, 1.15, 1.3, 3.)], .75), None), (4.5, tex(0, 1.3, 1.05, 1.5, 4.), ("slit", .6)),
-            (6.0, prod(behind(1), 490, 440, 3.0, y=1080, bm=(240, 760, 16, 280, 1.15), wd=lambda t, y: riser(sp["word"], ws, 540, y, t, 6.5, 8.5)), None), *mid,
-            (13.5, prod(pick(3), 810, 740, 1.5, 5., slide=-240, amb=.32, ts=2.), ("iris", .6, (540, 960))), (15.0, alt(4, prod(pick(4), 780, 830, 1.5, slide=260, amb=.32, ts=1.), detail(.2, 1.5)), None),
-            *[(t0, thin[j] if i >= len(S["prod"]) and j in thin else prod(pick(i), T0, T1, .75, 6., at=(.5, a), ts=1. + j * .7, bm=(860, 380, 16, 260, 1.15) if j % 2 else (220, 700, -16, 260, 1.15)), tr) for j, (t0, i, T0, T1, a, tr) in enumerate(hits)],
-            (21.0, hero(4.5), None), (25.5, hero(4.0, named(26.25), 0, (700, 500)), None)]
+    S["cues"] = [(1.5 + .75 * j, "land") for j in range(3)] + [(9.75 + .75 * j, "land") for j in range(5)]
+    macro = lambda i, a, d=1, T=1500: prod(pick(i), T, T * .92, .75, 6., at=(.5 - .06 * d, a), to=(.5 + .06 * d, a), ts=1. + a, lit=sun(d, 210, 1.1))
+    whole = lambda i, T0, T1, lit: prod(pick(i), T0, T1, .75, 6., ts=2., lit=lit)
+    return [(0, prod(pick(0), 1650, 1500, 1.5, at=(.5, .22), y=960, lit=strip(1, 90, 1.6)), None),
+            (1.5, panels(prod(pick(0), 1500, 1400, 3.0, at=(.5, .22), y=960, lit=whisper(-1)), [tex(2, 1.15, 1.3, 3., **LOW), S["air"](3.), tex(1, 1.15, 1.3, 3., dir=-1, **LOW)], .75), None),
+            (4.5, tex(0, 1.35, 1.08, 1.5, 4., **LOW), ("slit", .6)),
+            (6.0, prod(behind(1), 600, 540, 3.0, y=1060, lit=whisper(-1, 2.4), ink=1.6, wd=lambda t, y: riser(sp["word"], ws, 540, y, t, 6.4, 8.55)), None), *mid,
+            (13.5, prod(pick(3), 820, 750, 1.5, 5., slide=-200, ts=2., lit=sun(1)), ("iris", .6, (540, 960))),
+            (15.0, alt(4, prod(pick(4), 1250, 1180, 1.5, at=(.45, .3), to=(.55, .3), ts=1., lit=halo(-1)), detail(.2, 1.5)), None),
+            (16.5, macro(1, .64), None), (17.25, whole(1, 640, 570, halo()), None), (18.0, tex(1, 1.7, 1.5, .75, 6.), None),
+            (18.75, macro(0, .2, -1, 1600), ("push", .3, 1)), (19.5, whole(alt(3, 3, 0), 700, 620, sun(-1)), None), (20.25, tex(2, 1.55, 1.35, .75, 6., -1), None),
+            (21.0, alt(1, prod(wide(), 540, 480, 2.25, y=1040, ts=3., lit=sun(-1)), detail(.75, 2.25)), ("push", .3, 0)), (23.25, hero(6.75, named(26.25)), None)]
 
 
 PAPER, INKD = np.array([.255, .275, .295], np.float32), np.array([.012, .012, .014], np.float32)
@@ -706,6 +852,8 @@ def editorial():
     head = lambda t, t0=.3: mx(lab(sp["brand"], 30, X0, 190, t, t0, None, "l", 400), lab(sp["folio"], 30, X1, 190, t, t0 + .1, None, "r", 400))
     ls = fits(sp["line"], 62, 2)
 
+    first = prod(near(0), 1650, 1500, 2.4, at=(.42, .3), to=(.55, .34), lit=strip(1, 100, 1.6))
+
     def c0(t, u):
         g = np.zeros((H, W), np.float32)
         o = .55 * (1 - ss(prog(t, 1.9, .4)))
@@ -713,7 +861,8 @@ def editorial():
             g[:int(eio(prog(t, .15 + i * .15, 1.1)) * H), x:x + 1] = o
         for i, y in enumerate((Y0, Y1)):
             g[y:y + 1, :int(eio(prog(t, .4 + i * .15, 1.1)) * W)] = o
-        return ink(page(), mx(word(sp["line"], ls, 540, 930, t, .6, 2.1, 2, .02, .8), rule(400, 680, 980, t, 1.0, 1.0, 2.15), head(t), g))
+        q = eio(prog(t, .5, 1.1))
+        return ink(window(first(t, u), 1 - q), mx(word(sp["line"], ls, 540, Y1 + 150, t, 1.0, 2.2, 2, .02, .6), head(t, 1.1), g * q))
 
     def pg(i, f, t0):
         return lambda t, u: ink(window(f(t, u)), mx(head(t), rule(X0, X1, Y1 + 52, t, t0 + .3, .7, None, True), lab(n[i], 40, X0, Y1 + 120, t, t0 + .35, None, "l", 620),
@@ -729,28 +878,30 @@ def editorial():
                     out[a:b, x0:x1] = fit(g(t, u), X0, X1, a, b)[:, x0 - off:x1 - off]
             return ink(out, mx(head(t), lab("   ".join(n), 30, 540, 1790, t, 9.8, None)))
         return f
-    op = prod(pick(0), 610, 530, 2.4, bm=(100, 980, 16, 300, 1.3), ts=1.)
+    op = prod(pick(0), 640, 540, 2.4, lit=dawn(1, 1.5), ts=1.)
 
     def lift(t, u):
         g = eio(cl(u / 1.4))
         return ink(window(op(t, u), g), head(t) * (1 - g))
-    fill = prod(pick(0), 1000, 960, 2.4, at=(.5, .45), y=960, amb=.05, bm=(150, 950, 16, 260, 1.7), ts=2.)
+    fill = prod(pick(0), 1000, 960, 2.4, at=(.5, .45), y=960, lit=strip(1, 260, 1.6), ts=2.)
     bs = fits(sp["brand"], 300, 40)
 
     def card(t, u):
         a = word(sp["brand"], bs, 540, 1040, t, 20.5, 22.6, lerp(40, 6, eo(cl(u / 2))), .05)[..., None]
         k = np.minimum(fill(t, u), .09)     # dark enough to read on the paper
         return ink(page() * (1 - a) + k * a, mx(lab(sp["kind"], 32, 540, 1140, t, 20.9, 22.6), rule(470, 610, 1180, t, 21.1, .8, 22.6), head(t)))
-    end = prod(pick(0), 550, 470, 7.2, y=980, bm=(900, 300, -16, 300, 1.2), ts=1., rate=.6)
+    end = prod(pick(0), 1300, 480, 7.2, curve=pull(3.2, 7.2), at=(.5, .3), to=(.5, .5), y=980, lit=dawn(-1, 1.6), ts=1., rate=.6)
 
     def last(t, u):
         a = mx(head(t), rule(X0, X1, Y1 + 52, t, 23.0, .8, None, True), lab(sp["brand"], 40, X0, Y1 + 120, t, 23.2, None, "l", 620), lab(sp["date"], 40, X1, Y1 + 120, t, 23.4, None, "r", 300))
         return ink(window(end(t, u)), a) * (1 - closing(t))
     full = lambda i, T0, T1, **k: prod(pick(i), T0, T1, 1.2, 4., **k)
     return [(0, c0, None), (2.4, pg(0, tex(0, 1.0, 1.15, 2.4), 2.4), None), (4.8, pg(1, tex(1, 1.05, 1.2, 2.4, dir=-1), 4.8), ("push", .55, 1)), (7.2, pg(2, tex(2, 1.05, 1.3, 2.4), 7.2), ("push", .55, 1)),
-            (9.6, duo(S["air"](1.2), prod(pick(1), 600, 640, 1.2, amb=.32), 1, 9.6), None), (10.8, duo(prod(pick(4), 900, 950, 1.2, at=(.5, .3), amb=.32), prod(pick(3), 600, 640, 1.2, amb=.32, ts=2.), -1, 10.8), None),
-            (12.0, lift, None), (14.4, full(1, 860, 780, slide=200, amb=.32, ts=1.), None), (15.6, alt(2, full(2, 760, 670, ts=2.), detail(.2, 1.2)), None), (16.8, alt(3, full(3, 800, 740, slide=-200, amb=.32, ts=1.), detail(.7, 1.2, dir=-1)), None),
-            (18.0, full(1, 600, 520, ts=4.), None), (19.2, alt(4, full(4, 900, 800, amb=.32, ts=2.), tex(1, 1.4, 1.25, 1.2, 4.)), None), (20.4, card, None), (22.8, last, ("mix", .5))]
+            (9.6, duo(S["air"](1.2), prod(pick(0), 1300, 1360, 1.2, at=(.4, .6), lit=strip(1, 120)), 1, 9.6), None),
+            (10.8, duo(prod(pick(1), 1350, 1420, 1.2, at=(.5, .2), lit=strip(-1, 120)), prod(pick(0), 1500, 1430, 1.2, at=(.62, .8), lit=strip(1, 120), ts=2.), -1, 10.8), None),
+            (12.0, lift, None), (14.4, full(1, 860, 780, slide=160, ts=1.), None), (15.6, alt(2, prod(near(1), 1300, 1200, 1.2, 4., at=(.45, .3), ts=2., lit=halo()), detail(.2, 1.2)), None),
+            (16.8, prod(wide(), 540, 480, 1.2, 4., ts=3., lit=halo(-1)), None), (18.0, alt(3, full(3, 1500, 1400, at=(.4, .62), to=(.55, .62), lit=sun(-1)), detail(.7, 1.2, dir=-1, lit=sun(-1))), None),
+            (19.2, alt(4, full(4, 860, 780, ts=2.), tex(1, 1.4, 1.25, 1.2, 4.)), None), (20.4, card, None), (22.8, last, ("mix", .5))]
 
 
 # --- one frame ------------------------------------------------------------------------------------------
@@ -777,18 +928,35 @@ def look(im):
     return l + (im - l) * (.12 + .88 * g)
 
 
+VIG = (1 - .34 * np.clip((np.hypot((XF - 540) / 900, (YF - 940) / 1300) - .35) / .75, 0, 1) ** 1.6).astype(np.float32)
+VIG3 = cv2.merge([VIG, VIG, VIG])
+_x = np.linspace(0, 4, 65536, dtype=np.float64)
+TONE = (np.clip((_x * (2.51 * _x + .03)) / (_x * (2.43 * _x + .59) + .14), 0, 1) ** (1 / 2.2)).astype(np.float32)      # filmic curve and gamma, looked up
+three = lambda a: cv2.merge([a, a, a])
+
+
+@functools.lru_cache(1)
+def grain():
+    """one plate of grain; every frame takes it from another corner"""
+    return cv2.GaussianBlur(np.random.default_rng(3).standard_normal((H + 240, W + 240), np.float32), (0, 0), .7) * .034
+
+
 def grade(im, n):
+    im = im.astype(np.float32)
     s = cv2.resize(im, (qw, qh), interpolation=cv2.INTER_AREA)
-    h = np.clip(s - .42, 0, 2)
-    im = im + cv2.resize(cv2.GaussianBlur(h, (0, 0), 9) * np.array([.35, .45, .62], np.float32) + cv2.GaussianBlur(h, (0, 0), 34) * np.array([.22, .24, .26], np.float32), (W, H))
-    im = np.maximum(im, 0) * 1.25
-    im = np.clip((im * (2.51 * im + .03)) / (im * (2.43 * im + .59) + .14), 0, 1) ** (1 / 2.2)
-    l = im.mean(2, keepdims=True)
-    im = l + (im - l) * 1.12
-    im = im + (1 - l) ** 3 * np.array([.012, .006, -.004], np.float32)
-    g = np.random.default_rng(n).standard_normal((H, W)).astype(np.float32)
-    im = im + (cv2.GaussianBlur(g, (0, 0), .7) * .034)[..., None] * (.35 + l * (1 - l) * 2)
-    return (np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)
+    low = cv2.resize(cv2.GaussianBlur(s, (0, 0), 1.6), (W, H))
+    k = cv2.divide(im + .01, low + .01)
+    im = cv2.multiply(im, np.clip(k, .75, 1.35, out=k) * .4 + .6)       # texture
+    h = np.clip(s - .5, 0, 2) * .6
+    im = cv2.add(im, cv2.resize(cv2.GaussianBlur(h, (0, 0), 9) * np.array([.35, .45, .62], np.float32) + cv2.GaussianBlur(h, (0, 0), 34) * np.array([.22, .24, .26], np.float32), (W, H)))
+    im = TONE[cv2.multiply(im, VIG3, scale=1.15 * 65535 / 4, dtype=cv2.CV_16U)]
+    l = cv2.transform(im, np.full((1, 3), 1 / 3, np.float32))
+    y, x = np.random.default_rng(n).integers(0, 240, 2)
+    d = 1 - l
+    a = cv2.multiply(grain()[y:y + H, x:x + W], .35 + 2 * l * d) - .12 * l
+    d = d * d * d
+    im = cv2.multiply(im, (1.12, 1.12, 1.12, 0)) + cv2.merge([a + .012 * d, a + .006 * d, a - .004 * d])
+    return cv2.convertScaleAbs(cv2.max(im, 0.), alpha=255)
 
 
 def render(t, sub):
@@ -815,12 +983,12 @@ def setup(path, model):
 
     def air_shot(dur):
         if air is None:
-            return prod(pick(1), 1250, 1330, dur, at=(.5, .75), ts=2., amb=.12, bm=(100, 1000, 20, 180, 1.4))
+            return prod(pick(1), 1250, 1330, dur, at=(.5, .75), ts=2., lit=strip(-1, 110))
         S["tex"].append(air)
-        f = tex(len(S["tex"]) - 1, 1.05, 1.12, dur, amb=.34, inten=.35)
+        f = tex(len(S["tex"]) - 1, 1.05, 1.12, dur, amb=.02, inten=.17, wide=330)
         S["tex"].pop()
         return f
-    S["air"] = air_shot
+    S["air"], S["airy"] = air_shot, air is not None
     a = sp.get("accent")
     S["accent"] = None
     if a:
@@ -829,6 +997,7 @@ def setup(path, model):
         v = np.array([int(a[i:i + 2], 16) / 255 for i in (5, 3, 1)], np.float32) ** 2.2
         v -= v.mean()
         S["accent"] = v / np.linalg.norm(v) if np.linalg.norm(v) > .01 else None
+    S["cues"] = []
     S["segs"] = {"calm": calm, "rhythm": rhythm, "editorial": editorial}[sp["model"]]()
 
 
@@ -844,6 +1013,21 @@ def find_lift(x, at):
     if not c:
         die(f"the music is too short: it needs {at:.0f} s before its lift and {END - at:.0f} s after")
     return float(max(c)[1])
+
+
+# kind: (sound, level against the music's own peaks)
+SOUND = {"iris": ("whoosh-deep", .22), "slit": ("whoosh-air", .20), "push": ("swish-short", .20), "land": ("thump-sub-kick", .30), "cut": ("thump-sub-kick", .20), "hit": ("boom-reverb-kick", .34)}
+
+
+def cues():
+    """(film time, kind) read from the edit itself, so sound and picture cannot drift apart"""
+    m, out = MODELS[S["spec"]["model"]], list(S["cues"])
+    for t, _, tr in S["segs"]:
+        if tr and tr[0] in SOUND:
+            out.append((t + tr[1] * .35, tr[0]))
+        elif S["spec"]["model"] == "rhythm" and t > m["at"] + .1 and all(abs(t - x) > .3 for x, _ in S["cues"]):
+            out.append((t, "cut"))
+    return sorted(out + [(m["at"], "hit"), (m["name"], "hit")])
 
 
 def mix(sp, out):
@@ -872,7 +1056,7 @@ def mix(sp, out):
     hall = flt(flt(hall, 180, "high"), 6500, "low")
     hall /= np.sqrt((hall ** 2).sum(0))
     x = x * ((1 - np.clip((T - m["fade"]) / (29.5 - m["fade"]), 0, 1)) ** 2)[:, None]
-    bus = x.copy()
+    bus, top = x.copy(), np.percentile(np.abs(x[int(m["at"] * SR):int((m["at"] + 4) * SR)]), 99.9)
 
     def add(a, t, g):
         j = int(round(t * SR))
@@ -891,6 +1075,17 @@ def mix(sp, out):
     def swell(t, L):
         w = grab(t, .35)[int(.15 * SR):int((.15 + L) * SR)][::-1]
         return w * (np.linspace(0, 1, len(w)) ** 1.6)[:, None] / (np.abs(w).max() + 1e-6)
+    # what the picture does, softly heard: a breath of air on every moving transition, a low touch when something lands on the beat
+    peaks = {v["id"]: v["peak_at"] for v in json.load(open(os.path.join(SFX, "index.json"), encoding="utf-8"))["sfx"]}
+    for t, kind in cues():
+        f, g = SOUND[kind]
+        at = peaks[f]
+        q = subprocess.run(["ffmpeg", "-v", "error", "-i", os.path.join(SFX, f + ".mp3"), "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
+        a = flt(np.frombuffer(q.stdout, np.float32).reshape(-1, 2).astype(float), 5200, "low")
+        a = np.pad(a, ((0, SR), (0, 0)))
+        a = a / np.abs(a).max() + .5 * (lambda v: v / np.abs(v).max())(fftconvolve(a, hall[:SR], axes=0)[:len(a)])
+        j = int((t - at) * SR)
+        add(a[max(0, -j):], max(0, t - at), g * top)
     add(grab(m["fade"] + .3, .4)[:int(2.8 * SR)], m["fade"] + .3, .4)
     add(swell(m["at"] + .02, 1.4), m["at"] - 1.4, .14)
     add(sub(72, 40, 1.6), m["at"], .22)
@@ -1000,6 +1195,12 @@ def check(f):
     black = [float(x) for x in re.findall(r"black_start:([\d.]+)", e)]
     black = [x for x in black if .4 < x < 29.3]
     print(("FAIL  black picture at " + ", ".join(map(str, black))) if black else "PASS  no black frames inside the film")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-vf", "fps=1,scale=36:64", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+    y = np.frombuffer(r, np.uint8).reshape(-1, 64 * 36).mean(1)
+    a = int(MODELS[S["spec"]["model"]]["at"]) + 1
+    low = [str(k) for k in range(a, min(28, len(y))) if y[k] < min(50, .5 * np.median(y[a:28]))]
+    if low:
+        print("WARN  much darker than the rest after the lift, at second " + ", ".join(low) + ": raise `exposure` on that clip")
     l = loudness(f)
     print(f'{"PASS" if -16 < l < -13 else "FAIL"}  loudness {l:.1f} LUFS')
     return not black and -16 < l < -13
@@ -1029,7 +1230,7 @@ def main():
         mem = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
     except (AttributeError, ValueError, OSError):
         mem = 16
-    n = a.workers or max(1, min(os.cpu_count() or 2, int((mem - 1.5) / .6), 12))   # a worker peaks near 0.4 GB; leave room for the system
+    n = a.workers or max(1, min(os.cpu_count() or 2, int((mem - 1.5) / .8), 12))   # a worker peaks near 0.7 GB; leave room for the system
     slug = re.sub(r"[^a-z0-9]+", "-", sp["brand"].lower()).strip("-") or "film"
     base = os.path.join(sp["root"], f"{slug}-{sp['model']}")
     dec = lambda b: cv2.imdecode(np.frombuffer(b, np.uint8), 1)

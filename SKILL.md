@@ -1,7 +1,7 @@
 ---
 name: teaser
 description: Make a short product teaser film from the product's own footage or photos, cut like a brand teaser. Two engines - a film engine for 30 s vertical films with sound in three models (calm, rhythm, editorial), and a HyperFrames composer with a bank of edit styles for 10-24 s in 9:16 or 16:9. Both come with music, a grade, type that is part of the picture and checks on the finished file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
-version: 4.0.0
+version: 4.1.0
 author: rekalnx
 license: MIT
 platforms: [linux, macos, windows]
