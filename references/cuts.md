@@ -50,7 +50,7 @@ A shot that serves none of the three goes out, however good it looks.
 | `length`, `lift`, `name` | seconds. A shot must start at the lift; the name stays at least 1.5 s |
 | `music` | a track from `list music`; the engine lays its lift on yours |
 | `look` | the grade of the whole film |
-| `pulse`, `glow` | how much the camera and the light breathe with the track's low notes. 0 is still, 0.02 and 0.09 are a lot |
+| `pulse`, `glow` | how much the camera and the light breathe with the track's low notes. 0 is off, 0.02 and 0.09 are a lot |
 | `ticks` | light touches of sound on the cuts |
 
 | A shot | Meaning |

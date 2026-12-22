@@ -159,10 +159,11 @@ def plan(sp, st, tracks, products, textures, air, outlines):
         g /= 2
     c = Cut(sp, st, r, products, textures, air, outlines, g)
     lift = clip(st.get("lift", .33) * L, min(3., L * .3), min(tr["before"], L * .45))
-    hold = clip(.09 * L + 1, 2.0, 3.8)             # how long the name stays: enough to read, never a still end card
+    hold = clip(.07 * L + 1.2, 2.0, 3.5)           # how long the name stays, fade included: enough to read, never a still end card
     land = clip(.10 * L + .4, 1.4, 3.6)
     end = lift + max(2, round((L - hold - land - lift) / g)) * g       # the last shot starts on the beat
-    name = min(end + land * .82, L - 2.0)
+    name = L - hold
+    land = clip((name - end) / .82, 1., 4.4)        # the camera is all but still when the name comes
     notes, how = len(sp["notes"]), st.get("notes", "worlds")
     nl = max(2, round(clip(1.45 * st.get("pace", [2, 1.3])[1] / 1.3, 1.05, 2.) / g)) * g
     if notes * nl > .5 * (end - lift):              # a short film: quicker words

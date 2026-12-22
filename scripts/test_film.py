@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory() as d:
                 for pack in ((6, 3, True, True), (1, 0, False, False)):
                     cut = director.plan({**sp0, "length": length, "seed": seed, "style": st}, st, film.tracks(), *pack)
                     cuts.proof(cut)
-                    assert length - cut["name"] <= 5, f"{name} {length} s: the name stands too long"
+                    assert 1.5 <= length - cut["name"] <= 3.6, f"{name} {length} s: the name stands too long"
     for m, length in (("noir", "12"), ("street", "17.5"), ("studio", "47")):
         plan = os.path.join(d, m + ".json")
         run("plan", spec, "--model", m, "--length", length, "--out", plan)

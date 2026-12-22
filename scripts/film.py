@@ -1112,9 +1112,9 @@ def listen(x, start):
     e = np.maximum(0, np.diff(np.log(f(lo) + 1e-3), prepend=-6.9)) + .6 * np.maximum(0, np.diff(np.log(f(m) + 1e-3), prepend=-6.9))
     out, v = np.zeros(n), 0.
     for i, a in enumerate(np.clip(e / (np.percentile(e, 98) + 1e-9), 0, 1)):
-        v = max(a, v * .90)
+        v = max(a, v * .955)
         out[i] = v
-    out = np.convolve(out, np.hanning(7) / np.hanning(7).sum(), "same")
+    out = np.convolve(out, np.hanning(13) / np.hanning(13).sum(), "same")
     return np.arange(n) / 60 - start, out
 
 
@@ -1375,7 +1375,8 @@ def main():
     wav = base + ".wav"
     credit = mix(sp, wav)
     total = int(END * fps)
-    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "mjpeg", "-framerate", str(fps), "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "23", "-preset",
+    rate = int(max(5000, 45 * 8000 / END))         # up to 70 s the file stays under the 50 MB a chat bot may send
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "mjpeg", "-framerate", str(fps), "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "23", "-maxrate", f"{rate}k", "-bufsize", f"{2 * rate}k", "-preset",
                            "veryfast" if a.cmd == "draft" else "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "224k", "-shortest", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
     import time
     t0 = time.time()

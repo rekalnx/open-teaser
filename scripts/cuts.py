@@ -449,7 +449,7 @@ def stage(s, dur, t0):
     ok = [c for c in S["matted"] if not c.get("stand")]
     if not ok:
         return product({**s, "light": s.get("light", "halo")}, dur, t0)
-    c = ok[s["clip"] % len(ok)] if isinstance(s.get("clip"), int) else F.behind(0) if F.behind(0)["mask"] else ok[0]
+    c = ok[s["clip"] % len(ok)] if isinstance(s.get("clip"), int) else ok[0]
     g, d = ground(s.get("ground", "bone")), side(s)
     lit, mv, ck = LIGHTS[s.get("light", "clean")][0](d), MOVES[s.get("move", "drift")][0] or MOVES["settle"][0], SPEEDS[s.get("speed", "normal")][0](dur)
     mv = mv(dur)
@@ -523,7 +523,7 @@ def card(s, dur, t0):
         if fill is None:
             return on(im, a, g)
         k = fill(t, u)
-        return im * (1 - a[..., None]) + (np.maximum(k, .16) * 1.2 if dark(g) else np.minimum(k * .5, .16)) * a[..., None]
+        return im * (1 - a[..., None]) + (np.maximum(k, .30) * 1.15 if dark(g) else np.minimum(k * .5, .16)) * a[..., None]
     return f
 
 
@@ -693,12 +693,13 @@ def c_focus(a, b, p, d):
 
 def c_outline(a, b, p, d):
     """the product's own shape opens onto the next shot"""
-    c = F.behind(0)
-    if not c["mask"]:
+    c = next((c for c in S["matted"] if not c.get("stand")), None)        # the product alone, without what it stands on
+    if not c:
         return F.iris(a, b, p, 540, 960)
     x0, y0, x1, y1 = c["bx"]
     k = free(c, 420) * 26 ** (p ** 1.5)
     m = cv2.warpAffine(F.mask(c["mask"]), np.float32([[k, 0, 540 - k * (x0 + x1) / 2], [0, k, 960 - k * (y0 * .4 + y1 * .6)]]), (W, H), flags=cv2.INTER_LINEAR)
+    m = F.blur(m, min(16., 2 + 2.2 * k))        # grown large, a soft edge instead of the steps of the mask
     m = np.maximum(m * ss(cl(p / .12)), ss(prog(p, .8, .2)))[..., None]
     return a * (1 - m) + b * m
 

@@ -81,7 +81,7 @@ Put it beside the clips; paths are relative to it.
 4. `python3 film.py stills film.json` makes one sheet with a frame per shot (about a minute). **Look at every frame**: product whole and lit, words readable and not cut by the product, no other brand, no frame that says nothing. Fix the brief and repeat. `stills film.json 9.5 26.8` shows chosen seconds.
 5. `python3 film.py draft film.json`: the whole film at half size with sound, for the person to approve.
 6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness). Both must say PASS. A WARN about a dark second after the lift names the second: raise `exposure` on the clip that plays there.
-7. Deliver the file with the caption credit it prints. All bundled tracks are CC BY: **the credit is required**.
+7. Deliver the file with the caption credit it prints. All bundled tracks are CC BY: **the credit is required**. Up to 70 s the file stays under 50 MB, the most a Telegram bot may send; a longer film needs a link or a smaller copy.
 
 `--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1, and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number, `--workers 2` lowers it. `scripts/qa.py` is for the composer's films, not for these.
 
