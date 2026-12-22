@@ -53,6 +53,7 @@ A shot that serves none of the three goes out, however good it looks.
 | `look` | the grade of the whole film |
 | `pulse`, `glow` | how much the camera and the light breathe with the track's low notes. 0 is off, 0.02 and 0.09 are a lot |
 | `ticks` | light touches of sound on the cuts |
+| `finish` | `"fade"` (normal), or `"stroke"`: the music stays full to its last strong beat after the name and only the echo goes on. For tracks with a firm beat, and only after someone has listened to it. The name needs about three seconds for it |
 
 | A shot | Meaning |
 |---|---|
@@ -71,6 +72,7 @@ A shot that serves none of the three goes out, however good it looks.
 | `in`, `in_time`, `center` | how it arrives (`list cuts`), and in how many seconds; for `iris` the point it opens from, `[x, y]` from 0 to 1 of the screen |
 | `land`, `dust` | for `pull`: seconds until the camera stands; specks in the light, 0 to 1 |
 | `focus`, `turn`, `hit` | seconds to come sharp; `[from, to]` degrees of roll; a low sound on its first frame |
+| `sound` | `{"src": "cap.wav", "at": 0.2, "level": 0.3}`: a sound the picture asks for (a cap, a pour, a drop on glass), `at` seconds into the shot, `level` against the music there. A file beside the brief or a name from `bank/sfx`. At most three in a film |
 | `parts`, `base`, `picture`, `fill` | shots inside shots, for `worlds`, `split`, `grid`, `reel`, `panels`, `inset`, `page`, `card` |
 | `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `above`, `label`. `"y": "auto"` finds the calmest, darkest band of the picture; `"place": "behind"` stands the word on the product's top edge, `above` lifts it off that edge by so many px (letters with a tail, g p y, are lifted by themselves) |
 
@@ -142,7 +144,10 @@ At most three kinds in one film, and never two visible joins in a row.
 - Choose the track before the cut. `list music` gives feel, beat and how many seconds it runs before and after its lift.
 - The lift at 25 to 40 % of the length. The measured films open up between 20 and 42 %.
 - The engine adds the sound of moves by itself. Add `hit` to at most three shots besides the lift and the name.
-- No holes: the track never drops out in the middle.
+- No holes: the track never drops out in the middle; `final` fails if it does. When a film is longer than its track the engine goes back to an earlier passage at the place where the two sound most alike, and prints the second. Listen there. Over about 70 s the person's own track is the better answer.
+- The name comes on a beat when the track has one. If you move it, count from the lift: lift + a whole number of `beat`.
+- **Own sounds** only where the picture shows the very thing that makes them, to the frame. The recording of the real product (its cap, its zip, its spray, held close to the phone) beats anything from a library. The bank has none of these yet, so ask for them.
+- The bank is one composer: cinematic, electronic, strings, piano. For sneakers, drinks or a night out real drums sell better: `python3 music.py` finds free tracks (look at the licence, listen for one clear lift), or ask for the person's own, and give it as `"music": {"src": "track.mp3", "lift": 62.5, "bpm": 96, "credit": "..."}`.
 
 ## Lengths
 
@@ -152,7 +157,7 @@ At most three kinds in one film, and never two visible joins in a row.
 | 15 s | two details, lift with the word, one note in a slow style, two or three in a quick one, name |
 | 20 to 35 s | the full arc: fragments, word, lift, notes, a run, name |
 | 45 to 60 s | the same with a breath and a second, quicker run. Needs six or more different pictures |
-| over 60 s | chapters: write it by hand, each chapter with its own light and tempo. Bundled tracks run about 45 s after their lift; use the person's own music for more |
+| over 60 s | chapters: write it by hand, each chapter with its own light and tempo. Bundled tracks run about 45 s after their lift, then a passage comes back; use the person's own music |
 
 A longer film needs more pictures, not longer shots. With one photo stay under 20 s and say why.
 

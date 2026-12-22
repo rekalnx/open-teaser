@@ -84,7 +84,7 @@ Put it beside the clips; paths are relative to it.
 | `focus`, `zoom` | textures and air: crop centre in percent, and crop size |
 | `cool`, `exposure` | textures and air: `"cool": true` takes out warmth and half the colour. Any clip: `exposure` brightens or darkens it (1 = as measured) |
 | `font`, `label_font` | a bank name (`list fonts`), or a `.ttf` beside the brief for other alphabets or the brand's own face (check its licence) |
-| `music` | `"auto"`, a track from `list music`, or `{"src": "track.mp3", "lift": 62.5, "credit": "..."}` where `lift` is the second the track opens up; left out, it is measured |
+| `music` | `"auto"`, a track from `list music`, or `{"src": "track.mp3", "lift": 62.5, "credit": "..."}` where `lift` is the second the track opens up; left out, it is measured. With `bpm` the cuts and the name fall on its beat |
 
 ## Steps
 
@@ -93,8 +93,8 @@ Put it beside the clips; paths are relative to it.
 3. `python3 film.py plan film.json --model noir --length 47` prints the shot list and writes `cut.json`. Keep it, or change it (`references/cuts.md`) and add `"cut": "cut.json"` to the brief. Skip this step for a fixed film.
 4. `python3 film.py stills film.json` makes one sheet with a frame per shot (about a minute). **Look at every frame**: product whole and lit, words readable and not cut by the product, no other brand, no frame that says nothing. Fix the brief and repeat. `stills film.json 9.5 26.8` shows chosen seconds.
 5. `python3 film.py draft film.json`: the whole film at half size with sound, for the person to approve. **Start `draft`, `final` and `test_film.py` in the background with a notice when they end**, and look in now and then: after the first frames they print how long they will take, then a line at least once a minute.
-6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness). Both must say PASS; a film that fails them is called `...-failed.mp4`. The film gets its name, `brand-style-length.mp4`, only when it is whole: a stopped run leaves an earlier film as it was. A WARN about a dark second after the lift names the second and the shot: put another clip there, or aim at an edge with light on it (`"at": [0.95, 0.08]`).
-7. Deliver the file with the caption credit it prints. All bundled tracks are CC BY: **the credit is required**. Up to 70 s the file stays under 50 MB, the most a Telegram bot may send; a longer film needs a link or a smaller copy.
+6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness, holes in the sound). All must say PASS; a film that fails them is called `...-failed.mp4`. The film gets its name, `brand-style-length.mp4`, only when it is whole: a stopped run leaves an earlier film as it was. A WARN about a dark second after the lift names the second and the shot: put another clip there, or aim at an edge with light on it (`"at": [0.95, 0.08]`).
+7. Deliver the file with the caption credit it prints. All bundled tracks are CC BY: **the credit is required**, exactly as printed. Up to 70 s the file stays under 50 MB, the most a Telegram bot may send; a longer film needs a link or a smaller copy.
 
 `--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1 (with 3 workers about 5), and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number that fits the free memory, `--workers 1` is the safest. `scripts/qa.py` is for the composer's films, not for these.
 

@@ -6,6 +6,7 @@ The worst pack on purpose: flat drawings as photos, no textures, no air, no date
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -192,6 +193,51 @@ def sound(d):
     assert all(0 < t < film.END and k in film.SOUND for t, k in film.cues())
     film.mix(sp, out)
     assert abs(film.loudness(out) + 14.5) < 1.5
+    # a film longer than its track, with a sound of its own and an end on the last stroke: no hole, and the end is quiet
+    shutil.copy(os.path.join(HERE, "..", "bank", "sfx", "tick-shutter.mp3"), os.path.join(d, "cap.mp3"))
+    plan = os.path.join(d, "cut.json")
+    write()
+    run("plan", spec, "--model", "velocity", "--length", "75", "--out", plan)
+    with open(plan, encoding="utf-8") as f:
+        cut = json.load(f)
+    beat = 60 / next(t["bpm"] for t in film.tracks() if t["id"] == cut["music"])
+    assert abs((cut["name"] - cut["lift"]) / beat * 2 - round((cut["name"] - cut["lift"]) / beat * 2)) < .03, "the name is not on the beat"
+    cut["shots"][2]["sound"], cut["finish"] = {"src": "cap.mp3", "at": .2}, "stroke"
+    with open(plan, "w", encoding="utf-8") as f:
+        json.dump(cut, f)
+    write(cut="cut.json")
+    film.S.clear()
+    film.setup(spec, None)
+    sp = film.S["spec"]
+    film.mix(sp, out)
+    x = film.decode(out)[:, 0]
+    level = [10 * np.log10((x[int(t * film.SR):int((t + .5) * film.SR)] ** 2).mean() + 1e-9) for t in np.arange(0, 74.5, .5)]
+    assert min(level[int(cut["lift"] * 2):int(cut["name"] * 2)]) > -34 and level[-1] < -30, f"a hole in the sound {level}"
+    cut["shots"][2]["sound"] = {"src": "gone.wav"}
+    with open(plan, "w", encoding="utf-8") as f:
+        json.dump(cut, f)
+    assert 'no sound "gone.wav"' in run("stills", spec, "1", ok=False)
+    # every track with a tempo has its strokes where that tempo puts them, counted from the lift
+    from scipy.ndimage import maximum_filter1d
+    from scipy.signal import stft
+
+    def caught(t):
+        """how much more happens where the beat should be than at any other moment"""
+        x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", os.path.join(film.BANK, "music", t["file"]), "-ac", "1", "-ar", "22050", "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
+        f, at, z = stft(x, 22050, nperseg=1024, noverlap=896)
+        z, e = np.abs(z), np.geomspace(30, 10000, 33)
+        b = np.stack([z[(f >= lo) & (f < hi)].sum(0) for lo, hi in zip(e, e[1:])])
+        b = np.log1p(200 * b / b.max())
+        o = np.r_[0, np.maximum(0, b[:, 2:] - b[:, :-2]).sum(0), 0]
+        o = np.maximum(0, o - np.convolve(o, np.ones(68) / 68, "same"))
+        m = maximum_filter1d(o, 13)
+        p = 60 / t["bpm"]
+        p *= 2 if p < .44 else 1
+        return t["id"], round(float(np.interp(np.arange(t["lift"], min(at[-1] - 1, t["lift"] + 40), p), at, m).mean() / m[(at > 1) & (at < at[-1] - 1)].mean()), 2)
+    with ThreadPoolExecutor(8) as P:
+        beats = dict(P.map(caught, [t for t in film.tracks() if t["bpm"] and not t.get("fixed")]))
+    print("strokes on the beat:", beats)
+    assert min(beats.values()) > 1.15, f"a wrong tempo in music.json: {beats}"
 
 
 def safety(d):

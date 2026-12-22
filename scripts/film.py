@@ -1250,7 +1250,7 @@ def setup(path, model, length=None, seed=None):
         v = np.array([int(a[i:i + 2], 16) / 255 for i in (5, 3, 1)], np.float32) ** 2.2
         v -= v.mean()
         S["accent"] = v / np.linalg.norm(v) if np.linalg.norm(v) > .01 else None
-    S["cues"] = []
+    S["cues"], S["own"] = [], []
     cut = sp.get("cut")
     if not cut and not sp.get("style") and any(c["wide"] for c in S["prod"]):
         sp["style"] = styles()[sp["model"]]         # the three fixed films frame an upright product; a wide one gets a planned film of the same name
@@ -1306,6 +1306,13 @@ def listen(x, start):
     return np.arange(n) / 60 - start, out
 
 
+def heard(src):
+    """the file of a sound: beside the brief, or a name from the bank"""
+    f = os.path.join(S["spec"]["root"], src)
+    b = os.path.join(SFX, src + ".mp3")
+    return f if os.path.isfile(f) else b if os.path.isfile(b) else die(f'no sound "{src}": a file beside the brief, or one of {", ".join(sorted(x[:-4] for x in os.listdir(SFX) if x.endswith(".mp3")))}')
+
+
 def cues():
     """(film time, kind) read from the edit itself, so sound and picture cannot drift apart"""
     m, out = S["film"], list(S["cues"])
@@ -1328,14 +1335,59 @@ def score(sp):
     m, mu = S["film"], sp.get("music", "auto")
     if isinstance(mu, str):
         b = {x["id"]: x for x in tracks()}.get(m["music"] if mu == "auto" else mu) or die(f'no track "{mu}": film.py list music shows them')
-        return decode(os.path.join(BANK, "music", b["file"])), b["lift"], f'Music: "{b["title"]}" by Scott Buckley (www.scottbuckley.com.au), CC BY 4.0'
+        x = decode(os.path.join(BANK, "music", b["file"]))
+        x = x if b.get("fixed") else longer(x[:int((b["lift"] + b["after"]) * SR)] if b["after"] < END - m["at"] else x, b["lift"], END - m["at"] + .5, b["bpm"])
+        return x, b["lift"], f'Music: "{b["title"]}" by {b.get("by", "Scott Buckley (www.scottbuckley.com.au)")}, {b.get("licence", "CC BY 4.0")}'
     x, lift = decode(os.path.join(sp["root"], mu["src"])), mu.get("lift")
     if lift is None:
         lift = find_lift(x, m["at"])
         import multiprocessing as mp
         if mp.current_process().name == "MainProcess":
             print(f"music: lift found at {lift:.0f} s; set music.lift if you hear it elsewhere")
-    return x, lift, mu.get("credit", "")
+    return longer(x, lift, END - m["at"] + .5, mu.get("bpm", 0)), lift, mu.get("credit", "")
+
+
+def longer(x, lift, need, bpm):
+    """a track that ends before the film: it goes back to an earlier passage, at the place where the two sound most alike, on a bar if it has bars"""
+    have = len(x) / SR - lift
+    if have >= need:
+        return x
+    if have < 14:
+        die(f"the music runs {have:.0f} s after its lift and the film needs {need:.0f}: take a longer track, or move the lift")
+    hop, n = SR // 20, SR // 10                 # the sound's colour, 20 times a second in 24 bands
+    mono = x.mean(1)
+    edge = np.unique(np.geomspace(4, n // 2 - 1, 25).astype(int))
+    spec = np.array([np.log(np.add.reduceat(np.abs(np.fft.rfft(mono[k:k + n] * np.hanning(n))) ** 2, edge[:-1]) + 1e-6) for k in range(0, len(mono) - n, hop)])
+    step, w = 240 / bpm if bpm else .5, 30
+    loud = np.convolve(np.log(np.array([(mono[k:k + n] ** 2).mean() for k in range(0, len(mono) - n, hop)]) + 1e-9), np.ones(60) / 60, "valid")        # over three seconds from here
+    best = None
+    for back in np.arange(step * np.ceil(min(16, .4 * have) / step), have - 5, step):
+        d = int(round(back * 20))
+        diff = np.abs(spec[d:] - spec[:-d]).mean(1)                # how unlike the moment `back` seconds earlier it is
+        diff = np.convolve(diff, np.ones(2 * w) / (2 * w), "same")
+        for p in np.arange(lift + back + 1.5, len(x) / SR - 3, 60 / bpm if bpm else .25):
+            j = int(p * 20) - d
+            if max(w, 60) < j < len(diff) - w:
+                cost = (diff[j] + .6 * abs(loud[j + d - 60] - loud[min(j, len(loud) - 1)])) * (1 + .12 * (np.ceil((need - have) / back) - 1))
+                if best is None or cost < best[0]:
+                    best = (cost, p, back)
+    _, p, back = best
+    if bpm:                                     # a tempo is a round number: the ear is not. The strokes must meet
+        e = np.maximum(0, np.diff(np.convolve(np.abs(mono), np.ones(240) / 240, "same")[::48]))         # 1 ms steps
+        a = e[int((p - 1.5) * 1000):int((p + 1.5) * 1000)]
+        back -= max(range(-120, 121), key=lambda k: float(np.dot(a, e[int((p - back - 1.5) * 1000) + k:][:len(a)]))) / 1000
+    fade = int((min(.5, 60 / bpm) if bpm else 2.5) * SR)
+    up = np.sin(np.linspace(0, np.pi / 2, fade))[:, None]
+    out, a, b = x[:int(p * SR) + fade // 2], int((p - back) * SR) - fade // 2, int(p * SR) + fade // 2
+    at = []
+    while (len(out) / SR - lift) < need:
+        at.append(len(out) / SR - lift + S["film"]["at"])
+        more = x[a:b] if len(out) / SR - lift + back + len(x) / SR - p < need else x[a:]
+        out = np.concatenate([out[:-fade], out[-fade:] * up[::-1] + more[:fade] * up, more[fade:]])
+    if not multiprocessing.parent_process() and not S.get("told"):
+        S["told"] = True
+        print(f'music: the track is shorter than the film, so a passage comes back at {", ".join(f"{t:.0f}" for t in at)} s. Listen there; a longer track of the person\'s own is better')
+    return out
 
 
 def mix(sp, out):
@@ -1345,10 +1397,8 @@ def mix(sp, out):
     N = int(END * SR)
     T = np.arange(N) / SR
     i = int(round((lift - m["at"]) * SR))
-    if len(x) / SR - lift < END - m["at"] - 1:
-        print(f"WARN  the music ends {END - m['at'] - len(x) / SR + lift:.0f} s before the film: choose a longer track")
     if i < -SR:
-        print(f"WARN  the music starts {-i / SR:.0f} s into the film: move the lift earlier or choose a track with a longer lead")
+        die(f"the music would start {-i / SR:.0f} s into the film: move the lift to {lift:.0f} s or earlier, or choose a track with a longer lead")
     if i > 0:       # entering in the middle of a phrase: fade in
         x = x * np.clip((np.arange(len(x)) - i) / (.8 * SR), 0, 1)[:, None] if m.get("fade_in") else x
     x = np.pad(x, ((max(0, -i), N), (0, 0)))[max(0, i):][:N]
@@ -1357,12 +1407,31 @@ def mix(sp, out):
     hall = np.random.default_rng(1).standard_normal((3 * SR, 2)) * (np.exp(-ht * 2.3) * np.clip(ht / .012, 0, 1))[:, None]
     hall = flt(flt(hall, 180, "high"), 6500, "low")
     hall /= np.sqrt((hall ** 2).sum(0))
-    x = x * ((1 - np.clip((T - m["fade"]) / (END - .5 - m["fade"]), 0, 1)) ** 2)[:, None]
+    mid = flt(flt(x, 200, "high"), 4000, "low")         # what a phone plays
+    level = lambda a, b: 10 * np.log10((mid[int(max(0, a) * SR):int(b * SR)] ** 2).mean() + 1e-12)
+    gap = level(m["at"], min(m["at"] + 12, m["fade"])) - level(.8, min(5.8, m["at"] - .5)) if m["at"] > 3 else 0
+    if gap > 10:                # an opening nobody hears on a phone: a little nearer, let go before the lift
+        x = x * (10 ** (min(5, gap - 8) / 20 * (1 - ss(np.clip((T - m["at"] + 1.6) / 1.5, 0, 1)))))[:, None]
+    end = None
+    if m.get("finish") == "stroke":         # full to the last strong beat after the name, then only its echo
+        a, b = int((m["name"] + .6) * 100), int((END - 1.3) * 100)
+        e = np.sqrt(np.add.reduceat(x.mean(1) ** 2, np.arange(0, N, SR // 100)))
+        e = np.maximum(0, e[6:] - e[:-6])
+        end = (a + int(np.argmax(e[a:b])) + 6) / 100 if b > a else None
+    if end:
+        x = x * (np.clip(1 - (T - end - .18) / .25, 0, 1) ** 2)[:, None]
+    else:
+        x = x * ((1 - np.clip((T - m["fade"]) / (END - .5 - m["fade"]), 0, 1)) ** 2)[:, None]
     bus, top = x.copy(), np.percentile(np.abs(x[int(m["at"] * SR):int((m["at"] + 4) * SR)]), 99.9)
+
+    def near(t):
+        """how loud the music is there: an effect must not jump out of a quiet place"""
+        w = x[int(max(0, t - .3) * SR):int((t + .3) * SR)]
+        return min(top, max(.3 * top, np.percentile(np.abs(w), 99.9))) if len(w) else .3 * top
 
     def add(a, t, g):
         j = int(round(t * SR))
-        n = min(len(a), N - j)
+        n = max(0, min(len(a), N - j))
         bus[j:j + n] += a[:n] * g
 
     def grab(t, L):
@@ -1387,8 +1456,18 @@ def mix(sp, out):
         a = np.pad(a, ((0, SR), (0, 0)))
         a = a / np.abs(a).max() + .5 * (lambda v: v / np.abs(v).max())(fftconvolve(a, hall[:SR], axes=0)[:len(a)])
         j = int((t - at) * SR)
-        add(a[max(0, -j):], max(0, t - at), g * top)
-    add(grab(m["fade"] + .3, .4)[:int(2.8 * SR)], m["fade"] + .3, .4)
+        add(a[max(0, -j):], max(0, t - at), g * near(t))
+    for t, f, g in S["own"]:            # a sound the picture asks for, as it was recorded
+        a = decode(f)
+        add(a / (np.abs(a).max() + 1e-9), t, g * near(t))
+    tap = flt(flt(decode(os.path.join(SFX, "impact-punch-kick.mp3")), 200, "high"), 4000, "low")
+    tap = tap[max(0, int(np.argmax(np.abs(tap).max(1))) - SR // 100):][:int(.4 * SR)]
+    for t in (m["at"], m["name"]):      # the low hit is not there on a phone: a knock above it, one and a half decibels over the music, unless the music knocks itself
+        if level(t, t + .15) - level(t - .3, t - .02) < 6:
+            now = (mid[int(t * SR):int((t + .12) * SR)] ** 2).mean()
+            add(tap, t, min(.5 * near(t) / np.abs(tap).max(), np.sqrt(.5 * now / (tap[:int(.12 * SR)] ** 2).mean())))
+    e = (end or m["fade"]) + (0 if end else .3)
+    add(grab(e, .4)[:int(2.8 * SR)], e, .4)
     add(swell(m["at"] + .02, 1.4), m["at"] - 1.4, .14)
     add(sub(72, 40, 1.6), m["at"], .22)
     add(swell(m["name"] + .02, 1.0), m["name"] - 1.0, .12)
@@ -1569,7 +1648,11 @@ def check(f):
         print("WARN  much darker than the rest after the lift, at second " + ", ".join(low) + (f' (shot {", ".join(map(str, n))} of the list)' if n else "") + ": show another clip there, or aim at an edge that has light on it: `\"at\": [0.95, 0.08]`. `exposure` only helps when the clip itself is too dark")
     l = loudness(f)
     print(f'{"PASS" if -16 < l < -13 else "FAIL"}  loudness {l:.1f} LUFS')
-    return not black and -16 < l < -13
+    e = subprocess.run(["ffmpeg", "-hide_banner", "-i", f, "-vn", "-af", "silencedetect=n=-55dB:d=0.7", "-f", "null", "-"], capture_output=True, text=True, errors="replace").stderr
+    hole = [float(t) for t in re.findall(r"silence_start: (-?[\d.]+)", e)]
+    hole = [f"{max(0, t):.1f}" for t in hole if t < S["film"]["name"]]
+    print(("FAIL  no sound from " + ", ".join(hole) + " s") if hole else "PASS  no hole in the sound")
+    return not black and not hole and -16 < l < -13
 
 
 def main():

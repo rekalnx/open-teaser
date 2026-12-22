@@ -640,7 +640,7 @@ def inset(s, dur, t0):
     return over(f, s, dur, t0)
 
 
-_any = {"shot", "t", "center", "in", "in_time", "type", "focus", "turn", "hit", "note"}
+_any = {"shot", "t", "center", "in", "in_time", "type", "focus", "turn", "hit", "sound", "note"}
 _prod = {"clip", "size", "at", "y", "slide", "from", "speed", "sway", "dust", "light", "side", "move", "land"}
 SHOTS = {
     "product": (product, "the product in its own set", _prod),
@@ -833,7 +833,7 @@ def tilted(f, a, b, dur):
 def head(cut):
     """the timing the sound and the checks need"""
     L = float(cut["length"])
-    return dict(at=float(cut["lift"]), name=float(cut["name"]), fade=max(float(cut["name"]) + .5, L - 3.2), music=cut.get("music", "nightfall"), look=cut.get("look"), ticks=bool(cut.get("ticks")), fade_in=True,
+    return dict(at=float(cut["lift"]), name=float(cut["name"]), fade=max(float(cut["name"]) + .5, L - 3.2), music=cut.get("music", "nightfall"), look=cut.get("look"), ticks=bool(cut.get("ticks")), finish=cut.get("finish", "fade"), fade_in=True,
                 pulse=min(float(cut.get("pulse", .010)), .04), glow=min(float(cut.get("glow", .05)), .15)), L
 
 
@@ -851,6 +851,10 @@ def proof(cut):
         F.die("cut: the lift must come after 1.5 s and leave 3 s")
     if not cut["lift"] <= cut["name"] <= L - 1.5:
         F.die("cut: the name must come after the lift and stay at least 1.5 s")
+    if cut.get("finish", "fade") not in ("fade", "stroke"):
+        F.die('cut: finish is "fade", or "stroke" to end on the last strong beat')
+    if sum("sound" in s for s in sh) > 3:
+        F.die("cut: more than three shots with a sound of their own; keep the ones the picture needs")
     if cut.get("look") and cut["look"] not in LOOKS:
         F.die(f'cut: look "{cut["look"]}" is unknown; use one of {", ".join(LOOKS)}')
     ts = [float(s.get("t", -1)) for s in sh]
@@ -892,6 +896,11 @@ def proof(cut):
                 bad(i, f'"{p}" is a place on the product; a material takes [x, y] from 0 to 1 of its picture, or two of them')
             if isinstance(p, str):
                 known(i, "at", p, POINTS)
+        if "sound" in s:
+            x = s["sound"]
+            if not (isinstance(x, dict) and isinstance(x.get("src"), str) and set(x) <= {"src", "at", "level"} and all(isinstance(x.get(y, 0), (int, float)) and 0 <= x.get(y, 0) <= z for y, z in (("at", 30), ("level", 1)))):
+                bad(i, 'sound is {"src": a file beside the brief or a name from bank/sfx, "at": seconds from the start of the shot, "level": 0 to 1}')
+            F.heard(x["src"])
         if "ground" in s and s["ground"] not in {*GROUNDS, "accent", "accent-dark"} and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(s["ground"])):
             bad(i, f'ground "{s["ground"]}" is unknown; use {", ".join(GROUNDS)}, accent, accent-dark or #RRGGBB')
         for x in s.get("type", []):
@@ -925,6 +934,8 @@ def build(cut):
             tr = (HEARD.get(n, "mix"), min(float(s.get("in_time", CUTS[n][1])), dur * .8, before), functools.partial(lambda g, d, a, b, p: g(a, b, p, d), fn, side(s)))
         if s.get("hit"):
             S["cues"].append((t0, "land"))
+        if s.get("sound"):
+            S["own"].append((t0 + s["sound"].get("at", 0), F.heard(s["sound"]["src"]), s["sound"].get("level", .3)))
         segs.append((t0, f, tr))
     return segs
 
@@ -1003,7 +1014,7 @@ def sample(kind, name):
 def one(a):
     kind, name = a
     cut, t = sample(kind, name)
-    S["cues"], (S["film"], F.END) = [], head(cut)
+    S["cues"], S["own"], (S["film"], F.END) = [], [], head(cut)
     S["segs"] = build(cut)
     im = cv2.resize(F.render(t, 1), (270, 480), interpolation=cv2.INTER_AREA)
     im[:30] = (im[:30] * .35).astype(np.uint8)

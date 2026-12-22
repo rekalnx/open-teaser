@@ -21,7 +21,7 @@ def track_for(sp, st, tracks, L, r):
     want = st.get("lift", .33) * L
     ok = lambda t: t["after"] + 1 >= L - min(want, t["before"]) and t["before"] >= min(want, 12) - .6 and not t.get("fixed")
     own = [t for t in tracks if t["id"] in st["music"]]
-    good = [t for t in own if ok(t)] or [t for t in tracks if ok(t)] or [max(tracks, key=lambda t: t["before"] + t["after"])]
+    good = [t for t in own if ok(t)] or [t for t in tracks if ok(t)] or [t for t in own if t["before"] >= 20] or own         # none is long enough: the style's own music, which the mix makes longer
     return r.choice(good)
 
 
@@ -322,6 +322,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     said = math.ceil(reading(word["style"], sp["word"], word["in"]) / g * 2 - .1) * g / 2
     end = lift + max(2, round((L - hold - land - lift) / g), math.ceil(said / g - .1)) * g       # the last shot starts on the beat
     name = L - hold
+    if tr["bpm"]:                                   # on the beat, counted from the lift
+        on = [n for n in (lift + k * g for k in range(int(L / g) + 1)) if max(L - 3.5, end + .5) <= n <= L - (1.6 if short else 2.)]
+        name = min(on, key=lambda n: abs(n - name), default=name)
     land = clip((name - end) / .82, 1., 4.4)        # the camera is all but still when the name comes
     notes, how = len(sp["notes"]), st.get("notes", "worlds")
     nl = max(2, round(clip(1.45 * st.get("pace", [2, 1.3])[1] / 1.3, 1.05, 2.) / g)) * g
@@ -344,6 +347,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     first = [run / 3] * 3 * bool(run) + sorted(slots(r, lift - wl - run, g, pace[0], st.get("tempo_in", "stairs")), reverse=True) * (lift - wl > .1)      # longest first: it tightens towards the word
     while first and L < 20 and first[0] > 3:            # nobody waits three seconds for a short film to begin
         first[:1] = [first[0] / 2] * 2
+    rest = [max(1, round(d / g * 2)) * g / 2 for d in first[1:]]        # the music's grid hangs from the lift: what does not fit it goes into the first shot
+    if first and .4 <= lift - wl - sum(rest) <= (first[0] + g if L >= 20 else 3):
+        first = [lift - wl - sum(rest)] + rest
     t = 0.
     for i, d in enumerate(first):
         kind = "macro" if i == 0 else ["mat", "macro", "air", "close"][c.turn("before", 4)]
