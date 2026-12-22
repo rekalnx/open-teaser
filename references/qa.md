@@ -42,4 +42,4 @@ Run `scripts/qa.py <video>` on the draft and on the final (it reads the cuts fro
 
 - Final render with `--crf 20` (not draft). For Telegram (bots send at most 50 MB): `--crf 20` gave 28-41 MB for 20 s of 1080x1920 picture-heavy film, `--crf 23` ~13 MB; the default came out at 62 MB.
 - `npx hyperframes preview --stop` if a preview ran.
-- The reply: file, length, aspect, the concept in one line, the placeholders still in it. Last line `[[as_document]]` (Telegram keeps full quality).
+- The reply: file, length, aspect, the concept in one line, the placeholders still in it. In a chat app send it as a document (Hermes on Telegram: last line `[[as_document]]`).

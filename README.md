@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rekalnx/open-teaser/releases/download/v5.2.0/open-teaser-promo.mp4"><img src="docs/promo.webp" alt="Moments from the three minute tour: a can whose teaser is dull meets a robot with a recipe book" width="300"></a><br>
+  <a href="https://github.com/rekalnx/open-teaser/releases/download/v5.3.0/open-teaser-promo.mp4"><img src="docs/promo.webp" alt="Moments from the three minute tour: a can whose teaser is dull meets a robot with a recipe book" width="300"></a><br>
   <sub>The three minute tour, narrated in Indonesian. Click for the whole video with sound.</sub>
 </p>
 
@@ -23,9 +23,9 @@ Every film below was cut from a handful of ordinary stock clips. The skill relit
 
 | | | |
 |:---:|:---:|:---:|
-| [![velocity](docs/velocity.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.2.0/velocity.mp4) | [![noir](docs/noir.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.2.0/noir.mp4) | [![street](docs/street.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.2.0/street.mp4) |
+| [![velocity](docs/velocity.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.3.0/velocity.mp4) | [![noir](docs/noir.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.3.0/noir.mp4) | [![street](docs/street.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.3.0/street.mp4) |
 | **velocity**, 47 s | **noir**, 60 s | **street**, 30 s |
-| [![neon](docs/neon.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.2.0/neon.mp4) | [![drop](docs/drop.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.2.0/drop.mp4) | [![sunlit](docs/sunlit.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.2.0/sunlit.mp4) |
+| [![neon](docs/neon.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.3.0/neon.mp4) | [![drop](docs/drop.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.3.0/drop.mp4) | [![sunlit](docs/sunlit.webp)](https://github.com/rekalnx/open-teaser/releases/download/v5.3.0/sunlit.mp4) |
 | **neon**, 24 s | **drop**, 37 s, its own shot list | **sunlit**, 24 s |
 
 ## How it goes
@@ -37,6 +37,8 @@ Every film below was cut from a handful of ordinary stock clips. The skill relit
 The styles are starting points. The shot list is a plain JSON file, and every shot in it can be rewritten.
 
 ## What is in the box
+
+284 pieces to build a film from, all listed by `scripts/film.py list`.
 
 **38 lights**, drawn over your own footage
 
@@ -58,23 +60,42 @@ The styles are starting points. The shot list is a plain JSON file, and every sh
 
 ![One bottle in 23 kinds of shot](docs/shots.jpg)
 
-Also: 12 camera moves, 25 coloured grounds, 7 tempos, 27 edit styles, 7 typefaces, 46 pieces of music with their lift and beat already measured, and a book on [cutting your own way](references/cuts.md). Any length from 6 to 180 seconds, 9:16.
+Also: 12 camera moves, 9 clip speeds, 25 coloured grounds, 7 tempos, 27 edit styles, 7 typefaces, 46 pieces of music with their lift and beat already measured, and a book on [cutting your own way](references/cuts.md). Any length from 6 to 180 seconds, 9:16.
 
 ## Install
 
-For [Hermes Agent](https://github.com/NousResearch/hermes-agent):
+It works in any agent that can run commands, read files and look at images. Clone it into the folder where your agent looks for skills:
+
+| Agent | Folder |
+|---|---|
+| Codex, Cursor, Gemini CLI, OpenCode, OpenClaw | `~/.agents/skills/open-teaser` |
+| Claude Code | `~/.claude/skills/open-teaser` |
+| GitHub Copilot | `~/.copilot/skills/open-teaser` |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | `~/.hermes/skills/creative/open-teaser` |
+| Anything else | any folder; tell the agent: "Read SKILL.md in that folder and follow it" |
 
 ```bash
-git clone https://github.com/rekalnx/open-teaser ~/.hermes/skills/creative/open-teaser
-sudo apt install ffmpeg python3-numpy python3-scipy python3-opencv python3-pil
-python3 ~/.hermes/skills/creative/open-teaser/scripts/test_film.py     # must end with PASS
+git clone https://github.com/rekalnx/open-teaser ~/.agents/skills/open-teaser     # the folder from the table
 ```
 
-Any other agent that reads a `SKILL.md` and can run commands works too: put the folder where it looks for skills.
+Clone the whole folder. Installers that copy only the files named in `SKILL.md` leave out the music, sounds and typefaces.
 
-Then send it your footage:
+It needs ffmpeg and four Python packages:
 
-> /open-teaser Make a teaser for our new perfume from these clips. Name: ..., out on 12 March. Dark and quiet at first, then fast. 30 seconds.
+```bash
+sudo apt install ffmpeg python3-numpy python3-scipy python3-opencv python3-pil     # Debian, Ubuntu, Kali
+python3 -m pip install numpy scipy opencv-python pillow                            # macOS, Windows, other Linux; ffmpeg comes from brew, winget or your package manager
+```
+
+Check it once, from the folder of the skill (on Windows the command is `python`):
+
+```bash
+python3 scripts/test_film.py     # must end with PASS
+```
+
+Then start a new session and send your footage:
+
+> Use the open-teaser skill. Make a teaser for our new perfume from these clips. Name: ..., out on 12 March. Dark and quiet at first, then fast. 30 seconds.
 
 If it saves you an evening in an editing program, a star helps other people find it.
 

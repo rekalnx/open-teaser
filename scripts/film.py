@@ -36,8 +36,9 @@ try:
     from scipy.signal import butter, fftconvolve, sosfilt
     from scipy.special import ndtri
 except ImportError as e:
-    sys.exit(f"film.py needs numpy, scipy, opencv and pillow ({e}). Debian/Kali: "
-             "sudo apt install python3-numpy python3-scipy python3-opencv python3-pil")
+    sys.exit(f"film.py needs numpy, scipy, opencv and pillow ({e}). Debian, Ubuntu, Kali: "
+             "sudo apt install python3-numpy python3-scipy python3-opencv python3-pil. "
+             "Elsewhere: python3 -m pip install numpy scipy opencv-python pillow")
 
 cv2.setNumThreads(1)
 W, H, FPS, SFPS, END = 1080, 1920, 30, 25, 30.0

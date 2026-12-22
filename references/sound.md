@@ -24,8 +24,8 @@ A teaser is half sound. What was measured in the brand teasers (from level and s
 2. **A track of the bank**: `bank/music`, 15 tracks with their beats or strokes measured, sound effects in `bank/sfx`. Works offline. The composer picks one by itself; for a page made by hand, copy one. Its credit stands in `bank/music/CREDITS.md` and goes into the caption.
 3. **A CC0 or CC BY track from Openverse** (no account):
    ```bash
-   python3 ${HERMES_SKILL_DIR}/scripts/music.py search "dark minimal pulse"
-   python3 ${HERMES_SKILL_DIR}/scripts/music.py get <id> --out assets/audio/music.m4a --length <end-card cut minus 0.32>
+   python3 SKILL_DIR/scripts/music.py search "dark minimal pulse"
+   python3 SKILL_DIR/scripts/music.py get <id> --out assets/audio/music.m4a --length <end-card cut minus 0.32>
    ```
    Run it from the project folder: it cuts the track, adds the fades and appends the credit to `CREDITS.md` there (delete the template's old "78 PULSE" section). Tested: 17.0 s AAC 48 kHz out, credit written. A CC BY track must be credited in the post caption. Prefer rhythmic tracks around 90-120 bpm for a cut-on-beat film.
    The template's track is a 104 bpm pulse: it suits "precise", "bold", "premium". For a calm, soft or warm brief, find a slower track (search "ambient", "calm piano", "warm pad") and move each cut to the nearest beat:
@@ -58,7 +58,7 @@ Then cut to the music: `npx hyperframes beats <project> --json` lists beat times
 ## Placeholder sound
 
 ```bash
-python3 ${HERMES_SKILL_DIR}/scripts/sfx.py <project>/assets/audio --bed <end-card cut minus 0.4> --riser <hero move length>
+python3 SKILL_DIR/scripts/sfx.py <project>/assets/audio --bed <end-card cut minus 0.4> --riser <hero move length>
 ```
 
 Writes `bed.wav`, `riser.wav`, `hit.wav`, `tick.wav`, `whoosh.wav`, synthesized with ffmpeg. Set each `<audio>` clip's `data-duration` to its file's length (bed = `--bed`, riser = `--riser`, hit 1.8, whoosh 0.5, tick 0.12), or `check` warns `clip_media_fit`. The template does not use `tick.wav`; add it on popped words if wanted. They are functional placeholders, generated without anyone listening: say so in the delivery note and offer to swap in licensed audio.
