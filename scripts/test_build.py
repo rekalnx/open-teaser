@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STYLES = sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(HERE, "..", "bank", "styles", "*.json")))
+SHELF = {"move": "M", "trans": "T", "type": "Y", "end": "E"}          # the kit's own short names: M("push", ...)
 COPY = {"hook": "Listen closely.", "word": "QUIET", "tag": "Made by hand", "line": "Sound, distilled."}
 
 
@@ -23,7 +24,7 @@ def ff(*a):
 
 def build(d, name, **spec):
     """(exit code, what it printed, build.json, index.html)"""
-    spec = {"style": "noir-macro", "length": 20, "brand": "KORU", "date": "08.08", "copy": COPY, "music": "", **spec}
+    spec = {"style": "noir-macro", "length": 20, "brand": "KORU", "date": "08.08", "copy": COPY, "music": "auto", **spec}
     p, out = os.path.join(d, name + ".json"), os.path.join(d, name)
     with open(p, "w") as f:
         json.dump(spec, f)
@@ -40,6 +41,9 @@ def colour(path, at=0.5):
 
 
 def main():
+    kit = open(os.path.join(HERE, "..", "bank", "kit", "teaser-kit.js"), encoding="utf-8").read()
+    kit = {k: set(re.findall(r'\b%s\("(\w+)"' % SHELF.get(k, "-") + r"|TK\.%s\.(\w+) = " % k, kit)) for k in ("move", "trans", "type", "end", "fx", "rig")}
+    kit = {k: {a or b for a, b in v} for k, v in kit.items()}
     with tempfile.TemporaryDirectory() as d:
         os.chdir(d)
         for k, c in (("hero", "0x806040"), ("detail-a", "0x405060"), ("detail-b", "0x605040")):
@@ -58,6 +62,9 @@ def main():
         for (s, f, L, n, p), (code, said, b, html) in zip(jobs, res):
             at = "%s %s %d s, pack of %s" % (s, f, L, n)
             assert code == 0, at + ": " + said
+            for shelf, name in re.findall(r"TK\.(move|trans|type|fx|end|rig)\.(\w+)\(", html):       # a name the kit does not have stops the whole page
+                assert name in kit[shelf], "%s: the kit has no %s.%s" % (at, shelf, name)
+            assert L - b["end_card"] >= 1.98, "%s: the last card stands %.2f s" % (at, L - b["end_card"])
             for x in b["shots"]:
                 k = x["slot"].split(":")
                 assert k[0] not in ("hero", "alt", "silhouette", "clip-a", "detail-a", "detail-b") or k[0] in p, "%s: %s shows %s, which is not in the pack" % (at, x["id"], x["slot"])

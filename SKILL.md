@@ -27,7 +27,7 @@ A teaser sells curiosity, not features: one idea, very few words, the product ha
 | A 16:9 film, or a product that must stay hidden (10-24 s) | **Composer**: the procedure below |
 | No pictures at all | Hand-built `templates/vertical-15s/`; say it is the low-ceiling version |
 
-Film engine, first time on a machine: it needs `python3-numpy python3-scipy python3-opencv python3-pil` (apt; ask before installing), then `python3 ${HERMES_SKILL_DIR}/scripts/test_film.py` must print PASS. Node is not needed.
+Film engine, first time on a machine: it needs `python3-numpy python3-scipy python3-opencv python3-pil` (apt; ask before installing), then `python3 ${HERMES_SKILL_DIR}/scripts/test_film.py` must print PASS. Start it in the background: two minutes on a desktop, much longer on a small laptop (`test_film.py shapes` runs one part). Node is not needed.
 
 **Create, do not fill in.** The styles are starting points. Decide the idea first, plan a film, then change the shot list until it could only be this product's film: another opening, another light at the lift, a tempo of its own. Offer two or three directions that differ in kind, not in colour. The person's wish for length, mood or music always wins over a style.
 
@@ -101,7 +101,7 @@ Not for explainers (dense information) or tutorials: use the `hyperframes` skill
 1. **One idea.** One visual metaphor carries the film. Not a feature list.
 2. **Conceal.** PRE-RELEASE never shows the whole product lit: macro crops, silhouette, light, a fragment. Leave `hero` out of the pack: the shots that need it drop out, and the composer spreads the rest over the beats. RELEASE holds the whole product back until late too. Never invent UI, specs or a product render.
 3. **Few words.** 1-5 words per screen in 9:16. One accent colour on one word at a time. The date is a plain line, never a countdown.
-4. **Name and date last.** An info card with name and date arrives at about 80 %, keeps moving, then a hard cut to the name alone, which holds still to the last frame. The composer does this.
+4. **Name and date last.** An info card with name and date arrives at about 80 %, keeps moving, then a hard cut to the name alone, which holds still to the last frame. The composer does this; in styles whose card carries nothing but name and date, that card is the last cut.
 5. **Sound frames the reveal.** The music stops 0.35 s before the end card; one hit lands with it. The composer does this.
 6. **Pictures carry it, never on loop.** The product's own lit pictures fill the frame, at a new scale on every cut. A picture shows at most twice; a thin pack makes fewer, longer shots (the composer does this). Every shot moves.
 7. **Big changes land on sound.** Segment changes, the reveal and the name each get a hit or a drop. Ordinary cuts need not sit on beats; the composer places them near beats anyway.

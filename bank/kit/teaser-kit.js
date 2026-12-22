@@ -107,14 +107,23 @@
     var top = parseFloat(e.style.top), left = parseFloat(e.style.left);
     if (C && C.H > C.W && !isNaN(top) && left < 300 && top + 1.1 * px > 840 && !e.hasAttribute("data-tk-wide")) {
       e.style.left = "300px"; e.style.width = "480px"; px = size(480); }
-    if (!e._tkGroup) px = Math.max(minPx || 24, Math.min(px, room([e], 1)));
+    if (!e._tkGroup) px = Math.max(minPx || 24, Math.min(px, room([e], 1, px)));
     e.style.fontSize = px + "px";
   };
-  // the largest size at which lines that start at the first one's top end above the next text of the shot, and inside the frame
-  function room(els, rows) {
-    var from = parseFloat(els[0].style.top), end = C.H > C.W ? 1248 : 0.92 * C.H;
-    Array.prototype.forEach.call(els[0].parentNode.querySelectorAll(".tk-text"), function (e) { var y = parseFloat(e.style.top); if (els.indexOf(e) < 0 && y > from) end = Math.min(end, y); });
-    return end > from ? Math.floor((end - from) / rows) : 999;
+  // the largest size at which lines that start at the first one's top end above the next text of the shot, and inside the frame.
+  // In a wide frame small captions first make way for a big line; rows of one size share the smallest gap between them
+  function room(els, rows, want) {
+    var from = parseFloat(els[0].style.top), base = els[0]._tkPx, end = C.H > C.W ? 1248 : 0.92 * C.H, wide = C.W > C.H, tops = [from], small = [], next = 1e4;
+    function px(e) { return e._tkPx || parseFloat(getComputedStyle(e).fontSize); }
+    var all = Array.prototype.filter.call(els[0].parentNode.querySelectorAll(".tk-text"), function (e) { return els.indexOf(e) < 0; });
+    all.forEach(function (e) { var y = parseFloat(e.style.top); if (px(e) === base && rows === 1) tops.push(y); else if (y > from && px(e) < 0.5 * base) small.push(e); if (y > from) next = Math.min(next, y); });
+    if (wide && small.length && small.every(function (e) { return parseFloat(e.style.top) >= next; }) && tops.every(function (y) { return y <= from; })) {
+      var low = Math.max.apply(null, small.map(function (e) { return parseFloat(e.style.top) + 1.2 * px(e); })), by = Math.min(from + want * rows - next, end - low);
+      if (by > 0) { small.forEach(function (e) { e.style.top = parseFloat(e.style.top) + by + "px"; }); next += by; }
+    }
+    end = Math.min(end, next); tops.sort(function (a, b) { return a - b; });
+    var gap = Math.min.apply(null, tops.slice(1).map(function (y, i) { return y - tops[i] || 1e4; }).concat(1e4));
+    return end > from ? Math.floor(Math.min(gap, (end - from) / rows)) : 999;
   }
   // fit several lines, then give them all the smallest size so a stacked phrase reads as one block
   TK.fitGroup = function (sel, minPx) { var els = $$(sel); if (!els.length) return;
@@ -123,7 +132,7 @@
     var narrow = els.some(function (e) { return e.style.left === "300px" && e._tkL !== "300px"; });
     if (narrow) els.forEach(function (e) { e.style.left = "300px"; e.style.width = "480px"; e.setAttribute("data-tk-wide", ""); TK.fit(e, minPx); e.removeAttribute("data-tk-wide"); });
     var m = Math.min.apply(null, els.map(function (e) { return parseFloat(e.style.fontSize) || 999; })), lead = Math.max(0.9, parseFloat(els[0].getAttribute("data-tk-lead")) || 0.92); // tighter than 0.9 em, stacked lines touch
-    m = Math.max(minPx || 24, Math.min(m, room(els, (els.length - 1) * lead + 1)));
+    m = Math.max(minPx || 24, Math.min(m, room(els, (els.length - 1) * lead + 1, m)));
     els.forEach(function (e, i) { e.style.fontSize = m + "px"; if (lead) e.style.top = (els[0]._tkTop + i * m * lead) + "px"; }); };
 
   // run fn's tweens `off` seconds ahead: they are built on a paused sub-timeline and scrubbed from `off`, so at

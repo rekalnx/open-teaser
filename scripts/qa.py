@@ -54,20 +54,23 @@ def frame0_contrast(path):
     return max(px[int(len(px) * 0.999)] - px[len(px) // 2], px[len(px) // 2] - px[int(len(px) * 0.001)]) if px else 0
 
 
-def imagery(frames, n=24):
+def imagery(path, dur, n=24):
     """Median share of each frame (before the end card) that is lit: brighter than the frame's
     median by 24 levels or brighter than 60. Measured: ten brand teasers 3.8-100%, flat icon-on-black
     teasers 1.3-1.6%, the product template 20.6%."""
+    p = probe(path)
+    w, h = 160, 2 * round(80 * p["h"] / p["w"])        # the limit was measured on frames this wide: smaller, thin lines melt into the ground
+    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{0.03 * dur:.2f}", "-t", f"{0.80 * dur:.2f}", "-i", path, "-vf", f"fps={n / (0.80 * dur):.4f},scale={w}:{h},format=gray", "-f", "rawvideo", "-"],
+                         capture_output=True).stdout
     shares = []
-    for k in range(n if frames else 0):
-        raw = frames[int(len(frames) * (0.03 + 0.80 * k / (n - 1)))]
+    for raw in (out[i:i + w * h] for i in range(0, len(out) - w * h + 1, w * h)):
         med = sorted(raw)[len(raw) // 2]
         shares.append(sum(1 for v in raw if v > med + 24 or v > 60) / len(raw))
     return sorted(shares)[len(shares) // 2] * 100 if shares else None
 
 
 def cuts(path, w=72, h=128):
-    """Hard cuts from frame differences, and the small frames they were found in. ffmpeg's scene score misses cuts between
+    """Hard cuts from frame differences. ffmpeg's scene score misses cuts between
     dark, minimal frames, so: mean absolute difference of consecutive 72x128 grey
     frames, and a cut is a frame whose difference is a spike against its neighbours."""
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", f"scale={w}:{h},format=gray",
@@ -84,7 +87,7 @@ def cuts(path, w=72, h=128):
             t = i / fps
             if not out or t - out[-1] >= 0.2:
                 out.append(t)
-    return out, d, fps, frames
+    return out, d, fps
 
 
 def freeze_tail(path, dur):
@@ -145,7 +148,7 @@ def main():
     else:
         add("INFO", "frame0", f"detail contrast {c}, mean luma {y}")
 
-    changes, diffs, fps, frames = cuts(path)
+    changes, diffs, fps = cuts(path)
     detected = [round(t, 3) for t in changes if 0.1 < t < d - 0.1]
     res["detected_changes"] = detected
     hush = None
@@ -185,7 +188,7 @@ def main():
     if vertical and max(shots) > 5:
         add("WARN", "pacing", f"a {max(shots):.1f} s shot: vertical wants a new beat every 2-4 s")
 
-    lit = imagery(frames)
+    lit = imagery(path, d)
     res["imagery_pct"] = lit
     if lit is not None:
         add("PASS" if lit >= 3 else "WARN", "imagery",

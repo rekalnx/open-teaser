@@ -73,9 +73,12 @@ class Cut:
             if k in s:
                 s = {**s, k: [self.fitted(x, before) for x in s[k]] if k == "parts" else self.fitted(s[k], before)}
         if before and s.get("shot") == "material" and s["clip"] < self.nt and self.t[s["clip"]].get("after"):       # not yet
-            s = {k: v for k, v in s.items() if k != "at"} | {"clip": next((i for i, x in enumerate(self.t) if not x.get("after")), s["clip"])}
+            other = next((i for i, x in enumerate(self.t) if not x.get("after")), None)
+            s = {k: v for k, v in s.items() if k != "at"} | {"clip": other} if other is not None else {**self.macro(2., True), **{k: s[k] for k in ("type", "in", "center") if k in s}}
         if s.get("shot") != "product":
             return s
+        if s.get("happens"):            # what happens is in this clip and in this light, however dark it is
+            return {k: v for k, v in s.items() if k != "happens"}
         i = self.which(s.get("clip", 0))
         now = [k for k, f in enumerate(self.f) if not f.get("after")]
         if before and i not in now and now:
@@ -199,6 +202,8 @@ class Cut:
                 return self.close(dur, before) if self.r.random() < .4 else self.macro(dur, before)
         d = dict(shot="material", clip=i, zoom=[r3(z), r3(z * self.r.choice([.88, 1.14]))], move=c["move"], speed=c["speed"], side=self.r.choice(["left", "right"]))
         d.update({k: v for k, v in (spot or {}).items() if v})
+        if not own and "at" in d:           # chosen for its word: the camera ends on what the word names
+            d["at"] = [d["at"][1], [r3(v) for v in self.t[i]["focus"]]]
         if i < self.nt and self.t[i].get("moment") is not None and self.used.get(("tex", i)) == 1:
             d.update(self.timed(self.t[i], dur, .5))
         if before:
@@ -238,7 +243,7 @@ class Cut:
     def timed(self, x, dur, share):
         """the clip second at which the shot must start for its moment to fall after this share of the shot; never so late that the clip runs out, for then it plays backwards"""
         slow = x["moment"] < share * dur * .8          # so early in the clip that at normal speed it would be over long before
-        return {"speed": "slow" if slow else "normal", "from": r3(max(0, min(x["moment"] - share * dur * (.5 if slow else .9), x.get("long", 8.) - dur)))}
+        return {"speed": "slow" if slow else "normal", "from": r3(max(0, min(x["moment"] - share * dur * (.5 if slow else .9), x.get("long", 8.) - dur * (.5 if slow else .9))))}
 
     def event(self, dur, share=.72):
         """the clip in which something happens, timed so that it happens just before the cut (share 1 is the cut itself)"""
@@ -248,7 +253,7 @@ class Cut:
             return {k: v for k, v in d.items() if k != "at"}
         i = next(i for i, x in enumerate(self.f) if x.get("moment") is not None)
         size, at, y = ([1240, 1320], "heart", 960) if self.f[i]["wide"] else ([1000, 1080], "top", 900)         # what happens is in the footage: no cut-out on a ground
-        return dict(shot="product", clip=i, size=size, at=at, y=y, move="drift", **{**self.timed(self.f[i], dur, share), **self.light(True)})
+        return dict(shot="product", clip=i, happens=True, size=size, at=at, y=y, move="drift", **{**self.timed(self.f[i], dur, share), **self.light(True)})
 
     def stage(self, dur, ground=None):
         T = self.r.randint(700, 860)
@@ -335,7 +340,7 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         g /= 2
     c = Cut(sp, st, r, products, textures, air, outlines, g, facts)
     short = L < 10                                  # room for one dark detail, the word at the lift, a quick picture and the name
-    lift = max(1.5, .25 * L) if short else clip(st.get("lift", .33) * L, min(3., L * .3, tr["before"]), min(tr["before"], L * .45))
+    lift = max(1.5, min(.25 * L, tr["before"])) if short else clip(st.get("lift", .33) * L, min(3., L * .3, tr["before"]), min(tr["before"], L * .45))
     hold = clip(.07 * L + 1.2, 2.0, 3.5)           # how long the name stays, fade included: enough to read, never a still end card
     land = clip(.10 * L + .4, 1.4, 3.6)
     word = dict(text="$word", style=st.get("word", "rise"), place="behind", size=250, **{"in": .15 if short else .3, "out": "cut"})
@@ -356,6 +361,10 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     lead = c.f[c.names["lead"]]
     happens = any(x.get("moment") is not None for x in [*c.f, *c.t])
     story = "event" if happens and r.random() < .7 else "reveal"        # what happens causes the lift; else the light alone opens it
+
+    def front(x):
+        """a word stands behind the product only where its outline is known; without one the shot would fall back to another clip"""
+        return x if c.later is None or c.f[c.later]["mask"] else {**{k: v for k, v in x.items() if k != "place"}, "y": "auto"}
 
     # --- before the lift: near, dark, in pieces
     early = lift >= 6.5 and st.get("word_at", "before") == "before" and story == "reveal"
@@ -421,9 +430,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         opening = opening if t + opening < end - .3 * g else end - t
         s = c.stage(opening) if st.get("lift_shot") == "stage" else {**c.whole(opening), "clip": "lead", "light": st.get("lift_light", "dawn"), "size": [800, 700]}
         if c.later is not None and (s["shot"] == "product" or c.later in c.free):
-            s["clip"] = c.free.index(c.later) if s["shot"] == "stage" else c.later
+            s["clip"] = c.later
         if not early:
-            s["type"] = [word]
+            s["type"] = [front(word)]
         if story == "event" and t == lift:
             s.update(centre)
         c.add(t, s, "the music opens and so does the light", "iris" if story == "event" and t == lift else "cut")
@@ -526,11 +535,12 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     at = r3(name - end)
     last = "lead" if c.later is None else c.later
     title = dict(text="$brand", label="$date" if sp.get("date") or len(sp["line"]) > 30 else "$line", style=st.get("name_type", "track"), place="behind", size=322, **{"in": at})
+    title = front(title)
     if how == "page":
-        s = dict(shot="page", ground=st.get("grounds", ["paper"])[0], box=[110, 970, 300, 1290], picture=dict(shot="product", clip=last, size=[1300, 480], at=["shoulder", "heart"], y=980, move="pull", land=r3(land), light=st.get("end_light", "dawn")),
-                 type=[dict(text="$brand", style=title["style"], y=1560, size=250, **{"in": at}), dict(text="$date", style="label", y=1650, size=40, **{"in": r3(at + .4)})])
+        s = dict(shot="page", ground=st.get("grounds", ["paper"])[0], box=[110, 970, 220, 1190], picture=dict(shot="product", clip=last, size=[1300, 480], at=["shoulder", "heart"], y=980, move="pull", land=r3(land), light=st.get("end_light", "dawn")),
+                 type=[dict(text="$brand", style=title["style"], y=1450, size=250, **{"in": at}), dict(text="$date", style="label", y=1590, size=40, **{"in": r3(at + .4)})])
     elif how == "stage":
-        s = {**c.stage(d, st.get("grounds", ["bone"])[0]), "size": [900, 620], "move": "settle", "y": 1120, "slide": 0, "type": [title]}
+        s = {**c.stage(d, st.get("grounds", ["bone"])[0]), "size": [900, 620], "move": "settle", "y": 1120, "slide": 0, "type": [title], **({"clip": last} if last in c.free else {})}
     elif how == "near":
         s = dict(shot="product", clip=last, size=[470, 640], y=1090, move="drift", light=st.get("end_light", "halo"), dust=.7, type=[title])
     else:

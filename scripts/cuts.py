@@ -446,7 +446,7 @@ def material(s, dur, t0):
     lit = LIGHTS[s["light"]][0](side(s)) if "light" in s else None
     lv = {} if s.get("level", "full") == "full" else F.LOW
     v = s.get("speed", "normal")
-    clock = (lambda u: .4 * u + .55 * u * cl(u / dur) ** 2) if v == "ramp-up" else SPEEDS[v][0](dur) if v in ("hold", "ramp-down") else None       # a pour at six times its speed is a flicker: up to double here
+    clock = (lambda u: .4 * u + .55 * u * cl(u / dur) ** 2) if v == "ramp-up" else SPEEDS[v][0](dur) if v in ("hold", "ramp-down") or int(s.get("clip", 0)) >= len(S["tex"]) else None       # a pour at six times its speed is a flicker: up to double here
     f = F.tex(int(s.get("clip", 0)), z[0], z[1], dur, dir=side(s), lit=lit, rate={"slow": .5, "fast": 1.8}.get(v, .9), clock=clock, ease=MOVES[s.get("move", "drift")][0](dur), ts=float(s.get("from", 0)), at=ends(s["at"]) if "at" in s else None, **lv)
     return over(f, s, dur, t0)
 
@@ -879,6 +879,12 @@ def proof(cut):
     for k in ("length", "lift", "name", "shots"):
         if k not in cut:
             F.die(f'cut: "{k}" is missing')
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    for k in ("length", "lift", "name", "pulse", "glow"):
+        if k in cut and not num(cut[k]):
+            F.die(f'cut: "{k}" is a number, not {F.json.dumps(cut[k])}')
+    if not isinstance(cut["shots"], list) or not all(isinstance(s, dict) and num(s.get("t")) for s in cut["shots"]):
+        F.die('cut: "shots" is a list of shots in curly brackets, each with its start "t" in seconds')
     L, sh = float(cut["length"]), cut["shots"]
     if not 6 <= L <= 180:
         F.die("cut: length must be 6 to 180 seconds")
@@ -913,7 +919,6 @@ def proof(cut):
         for key, ok in (("way", ("rows", "columns")), ("side", ("left", "right", -1, 1))):
             if s.get(key, ok[0]) not in ok:
                 bad(i, f'{key} is "{ok[0]}" or "{ok[1]}"')
-        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
         for key, low in (("t", 0), ("slide", -9999), ("sway", 0), ("dust", 0), ("gap", 0), ("in_time", 0), ("focus", 0), ("step", .03), ("open", .1), ("y", -9999)):
             if key in s and not (num(s[key]) and s[key] >= low or key == "open" and s[key] in (None, False)):
                 bad(i, f"{key} is one number" + (f", {low} or more" if low >= 0 else ""))
@@ -932,7 +937,9 @@ def proof(cut):
                 bad(i, f"{key} is two numbers: where the move starts and ends")
         if "size" in s and k != "worlds" and (len(s["size"]) != 2 or not all(150 <= v <= 2600 for v in s["size"])):
             bad(i, "size is [from, to], the product's height on screen in px, 150 to 2600")
-        if isinstance(s.get("clip"), str) and s["clip"] not in ("near", "wide", "lead"):
+        if "gap" in s and num(s["gap"]) and s["gap"] > 200:
+            bad(i, "gap is the space between the pictures in px, 200 or less")
+        if "clip" in s and not (isinstance(s["clip"], int) and not isinstance(s["clip"], bool) or s["clip"] in ("near", "wide", "lead")):
             bad(i, 'clip is a number from 0, or "near", "wide", "lead"')
         n = len(F.S["spec"].get("product", []))
         if isinstance(s.get("clip"), int) and k in ("product", "stage", "worlds") and n and not 0 <= s["clip"] < n:
@@ -946,7 +953,7 @@ def proof(cut):
         if "center" in s and not (s.get("in") == "iris" and isinstance(s["center"], list) and len(s["center"]) == 2 and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in s["center"])):
             bad(i, 'center is where an "iris" opens: [x, y] from 0 to 1 of the screen')
         at = s.get("at", "heart" if k != "material" else [.5, .5])
-        at = [at] if isinstance(at, str) or at and isinstance(at[0], (int, float)) else at
+        at = [at] if isinstance(at, str) or isinstance(at, (list, tuple)) and at and isinstance(at[0], (int, float)) else at
         if not (isinstance(at, (list, tuple)) and 1 <= len(at) <= 2 and all(isinstance(p, str) or isinstance(p, (list, tuple)) and len(p) == 2 and all(isinstance(v, (int, float)) and -.5 <= v <= 1.5 for v in p) for p in at)):
             bad(i, "at is one place or two to travel between; a place is a name from `list points` or [x, y] from 0 to 1, not percent")
         for p in at:
@@ -971,6 +978,8 @@ def proof(cut):
             for y in ("in", "out", "size", "x", "y", "above", "room"):
                 if x.get(y) is not None and not isinstance(x[y], (int, float)) and not (x[y] == "cut" and y == "out" or x[y] == "auto" and y == "y" and not is_drawn):
                     bad(i, f'type: "{y}" is a number' + (', or "cut"' if y == "out" else ', or "auto" for a word' if y == "y" else ""))
+            if num(x.get("size")) and x["size"] < 10:
+                bad(i, "type: size is the height of the letters in px, 10 or more")
             None if is_drawn else words(x.get("text", "$word"))
         for x in [*s.get("parts", []), *[s[y] for y in ("base", "picture", "fill") if isinstance(s.get(y), dict)]]:
             if "sound" in x:
@@ -1077,7 +1086,7 @@ def sample(kind, name):
         b["type"][0].update({"side": dict(x=120, y=960), "label": dict(y=300, text="$kind"), "count": dict(y=420, text="$date"), "ghost": dict(y=420)}[name])
     if kind == "shots":
         b = {"material": m, "air": {}, "stage": dict(ground="bone"), "worlds": dict(parts=[m, {**m, "clip": 1}], type=[dict(text="$word", place="behind")]), "panels": dict(parts=[m, near, {**m, "clip": 1}], step=.3),
-             "split": dict(parts=[near, m]), "grid": dict(parts=[near, m, p, {**m, "clip": 1}], step=.2), "reel": dict(parts=[m, near, p]), "inset": dict(parts=[m, p]), "page": dict(picture=p, type=[dict(text="$note1", style="label", y=1530)]),
+             "split": dict(parts=[near, m]), "grid": dict(parts=[near, m, p, {**m, "clip": 1}], step=.2), "reel": dict(parts=[m, near, p]), "inset": dict(parts=[m, p]), "page": dict(picture=p, type=[dict(text="$note1" if S["spec"]["notes"] else "$word", style="label", y=1530)]),
              "card": dict(ground="accent-dark", fill=m, type=[dict(text="$word", size=420, y=1040)])}.get(name, p)
         b = {**b, "shot": name}
     old = {"shot": "material", "clip": 0} if kind == "cuts" else {**p, "light": "whisper"}

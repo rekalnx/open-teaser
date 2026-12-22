@@ -130,13 +130,17 @@ def read_spec(path, model=None, length=None, seed=None):
             die(f'tempo must be one of {", ".join(director.TEMPO)}')
     for k in ("brand", "word", "line", "notes", "product"):
         if not sp.get(k) and not (k == "notes" and style and sp.get(k) == []):
-            die(f'film.json needs "{k}"')
+            die('the three fixed films show exactly three words: give three "notes", or name another "model" from `list styles`' if k == "notes" and sp.get(k) == [] else f'film.json needs "{k}"')
     if not (len(sp["notes"]) == 3 if not style else len(sp["notes"]) in (0, 2, 3, 4, 5)):
         die('"notes" needs exactly three short words' if not style else '"notes" needs two to five short words, or [] for none')
     mu = sp.get("music", "auto")
     if isinstance(mu, dict):
+        mu = sp["music"] = {k: v for k, v in mu.items() if v is not None}
         if not isinstance(mu.get("src"), str) or not os.path.isfile(os.path.join(sp["root"], mu["src"])):
             die(f'music: no such file {mu.get("src")}')
+        for k in ("lift", "bpm"):
+            if k in mu and (isinstance(mu[k], bool) or not isinstance(mu[k], (int, float)) or mu[k] <= 0 and k == "bpm"):
+                die(f'music: "{k}" is a number, not {json.dumps(mu[k])}')
         if mu.get("lift") is not None and not (isinstance(mu["lift"], (int, float)) and mu["lift"] >= 1.5):
             die(f'music: "lift" is {mu["lift"]}, but the film needs at least 1.5 s of the track before it. A track that is full from its first second has no lift: give the second of a later strong beat, or take another track')
     sp.setdefault("date", "")
@@ -250,7 +254,7 @@ def cutout_photo(c):
         return None
     im = im if im.dtype == np.uint8 else (im / 257).astype(np.uint8)
     ys, xs = np.nonzero(im[..., 3] > 127)
-    if (im[..., 3] < 128).mean() < .02 or not len(ys):          # rounded corners or a soft border do not make a photo a cut-out
+    if (im[..., 3] < 10).mean() < (.02 if c.get("box") else .003) or not len(ys):          # rounded corners or a soft border do not make a photo a cut-out; one trimmed tight comes without a box
         return None
     im = im[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     h, w = im.shape[:2]
@@ -361,6 +365,9 @@ def cut(c, work):
     d = os.path.join(work, hashlib.sha1(key.encode()).hexdigest()[:12])
     meta = os.path.join(d, "meta.json")
     if not os.path.isfile(meta):
+        for x in os.listdir(work):          # what a stopped run left behind
+            if "." in x and os.path.isdir(os.path.join(work, x)) and time.time() - os.path.getmtime(os.path.join(work, x)) > 3600:
+                shutil.rmtree(os.path.join(work, x), ignore_errors=True)
         tmp = f"{d}.{os.getpid()}"          # the folder gets its name when it is whole: another run may want the same clip, and this one may be stopped
         os.makedirs(tmp, exist_ok=True)
         try:
@@ -372,13 +379,17 @@ def cut(c, work):
                 except OSError:
                     if os.path.isfile(meta):            # the other run was quicker
                         break
+                    if os.path.isdir(d):            # half deleted: without its meta.json nobody can use it
+                        shutil.rmtree(d, ignore_errors=True)
                     if k == 29:
                         raise
                     time.sleep(.1)          # Windows: a virus scanner still has a file open
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     m = json.load(open(meta))
-    c.update(m.pop("own", {}))
+    c.update({k: v for k, v in m.pop("own", {}).items() if k != "outline"})
+    if c.get("alpha") and c.get("outline") is not False:            # its own transparency, unless the brief wants no outline at all
+        c["outline"] = None
     return d, m
 
 
@@ -390,7 +401,7 @@ def cut_into(c, d, file, work):
         src = os.path.join(d, "source.png")
         cv2.imwrite(src, im)
         ys, xs = np.nonzero(a > 127)
-        own = dict(box=[round(float(v), 2) for v in (xs.min() / a.shape[1] * 100, ys.min() / a.shape[0] * 100, (xs.max() + 1) / a.shape[1] * 100, (ys.max() + 1) / a.shape[0] * 100)], stand=None, outline=False if c.get("outline") is False else None, alpha=True)
+        own = dict(box=[round(float(v), 2) for v in (xs.min() / a.shape[1] * 100, ys.min() / a.shape[0] * 100, (xs.max() + 1) / a.shape[1] * 100, (ys.max() + 1) / a.shape[0] * 100)], stand=None, alpha=True)
         c.update(own)
     else:
         im = first_frame(c, os.path.join(d, "source.png"))
@@ -481,12 +492,13 @@ def rounded(p):
     way = np.roll(u, 1, 0) + u
     way = way / np.maximum(np.hypot(*way.T), 1e-6)[:, None]
     soft = (np.roll(u, 1, 0) * u).sum(1) > .5
+    near = np.minimum(size, np.roll(size, 1, 0))         # a long side beside a short one must not belly out
     q = np.linspace(0, 1, 16, endpoint=False)[:, None]
     out = []
     for i in range(n):
         j = (i + 1) % n
-        a, b = way[i] if soft[i] else u[i], way[j] if soft[j] else u[i]
-        out.append((2 * q ** 3 - 3 * q ** 2 + 1) * p[i] + (q ** 3 - 2 * q ** 2 + q) * a * size[i] + (3 * q ** 2 - 2 * q ** 3) * p[j] + (q ** 3 - q ** 2) * b * size[i])
+        a, b = way[i] * near[i] if soft[i] else u[i] * size[i], way[j] * near[j] if soft[j] else u[i] * size[i]
+        out.append((2 * q ** 3 - 3 * q ** 2 + 1) * p[i] + (q ** 3 - 2 * q ** 2 + q) * a + (3 * q ** 2 - 2 * q ** 3) * p[j] + (q ** 3 - q ** 2) * b)
     return np.concatenate(out)
 
 
@@ -1392,11 +1404,11 @@ def setup(path, model=None, length=None, seed=None, beat=None):
         import director
         cut = director.plan(sp, sp["style"], tracks(), len(S["prod"]), len(S["tex"]), air is not None, bool(S["matted"]), cuts.facts())
         if cut.get("left_out") and not multiprocessing.parent_process():
-            print(f'left out, {sp["length"]:g} s has no time to read them: {", ".join(cut["left_out"])}. ' + ("A longer film, or a style with quick words (velocity, neon, street), shows them all" if sp["length"] >= 10 else "Films of 10 s and more show them"))
+            print(f'left out, {sp["length"]:g} s has no time to read them: {", ".join(cut["left_out"])}. A longer film has room for more of them')
         if cut.get("no_kind") and not multiprocessing.parent_process():
-            print(f'not in this cut: the kind "{sp["kind"]}". To show it, add {{"text": "$kind", "style": "label", "size": 44, "y": 1700}} to the `type` of the shot with the name')
+            print(f'not in this cut: the kind "{sp["kind"]}". To show it, add {{"text": "$kind", "style": "label", "size": 40, "y": {1520 if cut["shots"][-1]["shot"] == "page" else 1590}}} to the `type` of the shot with the name')
         if cut.get("no_line") and not multiprocessing.parent_process():
-            print(f'not in this cut: the line "{sp["line"]}". To show it, give a calm shot of 2.5 s or more this `type`: {{"text": "$line", "style": "track", "size": 64, "y": 1560}}')
+            print(f'not in this cut: the line "{sp["line"]}". To show it, give a calm shot of 2.5 s or more this `type`: {{"text": "$line", "style": "track", "size": 64, "y": 1540}}')
     if not cut:
         S["segs"] = {"calm": calm, "rhythm": rhythm, "editorial": editorial}[sp["model"]]()
         return

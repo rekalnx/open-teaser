@@ -11,7 +11,7 @@ Ask once, in one message. Short questions, numbered, so the person can answer "1
 5. **Logo** - an SVG or transparent PNG file. "None" means the name is set in type.
 6. **Colours** - brand hex codes, or "take them from the logo/site" (then extract them: the `design-dna` skill if installed, or read the SVG fills).
 7. **Pictures** - the most important answer. Ask them to send pictures as files, not as chat photos (those arrive compressed). Ask for: one photo of the whole product, two close-ups of the material, one from another angle (from above for round things), one dark one with only the edges lit, a 3-6 s clip of something moving, and the logo. Anything is better than nothing (`assets.md`).
-8. **Format** - 9:16 (Reels, TikTok, Shorts) or 16:9 (YouTube, web), and length. Default 9:16, 20 s.
+8. **Format** - 9:16 (Reels, TikTok, Shorts) or 16:9 (YouTube, web), and length. Default 9:16; 30 s with the film engine, 20 s with the composer.
 9. **Copy language** - English, Bahasa Indonesia, other.
 10. **Music** - a track they have the rights to, or "find one" (CC0 / CC BY from Openverse, credited), or the template's own track.
 

@@ -161,16 +161,19 @@ def main():
     F, SZ = FORMATS[fmt], SIZES[fmt]
     W, H = F["W"], F["H"]
     PW, PH = (H * 3 // 4, H) if H > W else (W, W * 3 // 4)  # a picture is laid out larger than the frame, so the camera has room (.plate in teaser-kit.css)
-    length = float(spec.get("length", 20))
+    try:
+        length = float(spec.get("length", 20))
+    except (TypeError, ValueError):
+        die("length is a number of seconds, not %r" % spec["length"])
     if not 10 <= length <= 24:
         die("length must be 10-24 s (the bank's music beds are 24 s)")
     look, typ = st.get("look", {}), st.get("type", {})
-    accent = look.get("accent") or spec.get("accent") or "#FF7A2F"  # a style that owns its accent keeps it
+    accent = str(look.get("accent") or spec.get("accent") or "#FF7A2F")  # a style that owns its accent keeps it
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
         die("accent must look like #FF7A2F, not %r" % accent)
     ground = look.get("ground", "#050506")
     ink = look.get("ink", "#EDEDE8")
-    copy = {k: str(v) for k, v in {"brand": spec.get("brand"), "date": spec.get("date"), **spec.get("copy", {})}.items() if v}
+    copy = {k: str(v) for k, v in {"brand": spec.get("brand"), "date": spec.get("date"), **(spec.get("copy") or {})}.items() if v}
     if not copy.get("brand") and not spec.get("assets", {}).get("logo"):
         die('the brief needs "brand", or a "logo" in assets')
     for k in spec.get("assets", {}):
@@ -183,8 +186,15 @@ def main():
             die("asset %s not found: %s" % (k, p))
         if os.path.splitext(p)[1].lower() not in PICTURES + VIDEOS:  # it gets copied into a page a browser opens: pictures and video only
             die("asset %s: %s is not a picture (%s) or a video (%s)" % (k, p, " ".join(PICTURES), " ".join(VIDEOS)))
-        if not p.lower().endswith(".svg") and not probe_size(p):
+        svg = p.lower().endswith(".svg")
+        if svg and k != "logo":
+            die("asset %s: an .svg can only be the logo; send this picture as .png or .jpg" % k)
+        if not svg and not all(probe_size(p) or (0,)):
             die("asset %s: ffprobe cannot read %s" % (k, p))
+        try:
+            [float(x) for x in (amod.get(k, {}).get("from", 0), amod.get(k, {}).get("zoom", 1), *amod.get(k, {}).get("focus", (50, 50)))]
+        except (TypeError, ValueError):
+            die('asset %s: "from" (seconds), "zoom" and "focus" ([x, y] in percent) are numbers' % k)
 
     # ---------- music and beat grid ----------
     tracks = bank_index("music")
@@ -210,15 +220,20 @@ def main():
         track = {"id": os.path.basename(mus), "credit": spec.get("music_credit", "")}
     else:
         music_file = beats_file = None
-    beats = []
+    beats, steady = [], True
     if beats_file and os.path.exists(beats_file):
         b = load(beats_file)
+        b = b if isinstance(b, dict) else {"beats": b}
         beats = [x["time"] if isinstance(x, dict) else float(x) for x in b.get("beats") or b.get("onsets", [])]       # a track without a steady beat lists its strokes
+        steady = bool(b.get("beats"))
+    beats = [t for t in beats if t <= length]
     if len(beats) < 8:  # no usable grid: a steady 120 bpm grid keeps cuts even
         beats = [i * 0.5 for i in range(int(length * 2) + 1)]
 
-    # the ending is two events: an info card (>= 1.6 s) then the brand alone for the logo hold
-    end_hold = max(float(st.get("end", {}).get("hold", 2.6)), 2.0 + 1.4)  # qa wants >= 2 s on the last card
+    # the ending is two events, an info card (>= 1.4 s), then the brand alone; or one, where nothing would leave the card. qa wants >= 2 s on the last one
+    en = st.get("end", {})
+    leaves = en.get("line", True) or en.get("ring") or copy.get("line") and en.get("show_line")
+    end_hold = max(float(en.get("hold", 2.6)), 2.0 + 1.4 * bool(leaves))
     body_end = length - end_hold
     seq = [s for s in st["sequence"] if not s.get("needs") or all(n in assets or n in copy and copy[n] for n in s["needs"])]
     have = [k for k in PIC if k in assets]
@@ -255,7 +270,7 @@ def main():
     if not seq:
         die("no shot of style %s can be made from these pictures: send more, or take another style" % spec["style"])
     lines = [t for s in seq for t in (s["text"] if isinstance(s.get("text"), list) else [s["text"]] if s.get("text") else [])]
-    lost = [k for k in ("hook", "word", "tag", "line") if copy.get(k) and k not in [t["role"] for t in lines] and not (k == "line" and st.get("end", {}).get("show_line"))]
+    lost = [k for k in copy if k not in ("brand", "date") and k not in [t["role"] for t in lines] and not (k == "line" and st.get("end", {}).get("show_line"))]
     if lost:
         print("warning: not on screen: %s. The shots that carry it need pictures this pack does not have, or the style has no place for it" % ", ".join(lost))
     units = [float(s.get("units", 1)) for s in seq]
@@ -267,9 +282,7 @@ def main():
         target = acc / total_u * body_end
         lo, hi = cuts[-1] + 0.45, body_end - 0.45 * (len(units) - 1 - i)
         cuts.append(round(min([b for b in beats if lo <= b <= hi], key=lambda b: abs(b - target), default=max(lo, min(target, hi))), 3))
-    end_t = min(beats, key=lambda b: abs(b - body_end))
-    if not (cuts[-1] + 0.8 < end_t < length - 1.8):
-        end_t = body_end
+    end_t = min([b for b in beats if steady and cuts[-1] + 0.8 < b <= length - (3.4 if leaves else 2.0)], key=lambda b: abs(b - body_end), default=body_end)        # strokes far apart would pull the ending seconds away
     end_t = round(end_t, 3)
 
     # ---------- shots ----------
@@ -312,6 +325,10 @@ def main():
             copied[src] = dst
         return copied[src]
 
+    def begins(key):
+        """the second a slot starts at, never past its clip's end"""
+        return max(0.0, min(float(amod.get(key, {}).get("from", 0)), (probe_dur(assets[key]) or 1e9) - 0.2))
+
     def still(key):
         """a picture for CSS backgrounds (letters filled with the product): a video slot gives its frame at "from" """
         src = asset(key)
@@ -319,7 +336,7 @@ def main():
             return src
         dst = "assets/img/%s-still.jpg" % key
         os.makedirs(os.path.join(out, "assets", "img"), exist_ok=True)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "%.2f" % float(amod.get(key, {}).get("from", 0)) , "-i", assets[key],
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "%.2f" % begins(key), "-i", assets[key],
                         "-frames:v", "1", "-q:v", "3", os.path.join(out, dst)], check=True)
         return dst
 
@@ -327,7 +344,7 @@ def main():
 
     def footage(key, size, i, dur):
         """a video slot for shot i: (src, the second it starts at). Zoom, focus or a clip shorter than the shot need a file of their own: cut out, and held on its last picture"""
-        path, start = assets[key], float(amod.get(key, {}).get("from", 0))
+        path, start = assets[key], begins(key)
         runs = probe_dur(path) or start + dur
         start = max(0.0, min(start, runs - dur))
         short = runs - start < dur - 0.04
@@ -387,7 +404,7 @@ def main():
         if up > 2.0 and key not in soft:  # past 2x a picture turns visibly soft (3-7x reads as mush)
             soft[key] = up
         f, spot[0] = filt, float(look.get("spot", 0))
-        y = luma(assets[key], float(amod.get(key, {}).get("from", 0))) if look.get("auto_grade", True) else None
+        y = luma(assets[key], begins(key) if is_video else 0.0) if look.get("auto_grade", True) else None
         if y is not None:
             # auto exposure: a style's brightness() was tuned on one pack; set it from this picture's own luma instead,
             # so a dark macro is lifted and a bright phone photo is lowered to the style's level
@@ -559,7 +576,6 @@ def main():
                 sfx_events.append((TRANS_SFX[p["trans"]], p["cut"], 0.55))
 
     # ---------- end card ----------
-    en = st.get("end", {})
     ez = 100 + len(plan) + 5
     bg = en.get("bg", "ground")
     bg_html = ""
@@ -607,7 +623,7 @@ def main():
     js.append("TK.end.%s(\"#end\", {\"t\": %.3f});" % (end_fn, end_t + 0.05))
     # logo hold by length (measured 1.0-3.6 s): the info card before it keeps moving, the brand alone after it holds still
     logo_t, logo_cut = round(length - 2.0, 3), None
-    if logo_t > end_t + 1.2 and (en.get("line", True) or en.get("ring") or copy.get("line") and en.get("show_line")):  # only when something leaves the card
+    if logo_t > end_t + 1.2 and leaves:
         logo_cut = logo_t
         js.append("TK.endCut(\"#end\", {\"from\": %.3f, \"t\": %.3f});" % (end_t, logo_t))
     ek = en.get("sfx", "impact")  # a riser or swell builds into the hush; a hit lands with the card
@@ -724,12 +740,19 @@ def main():
         print("caption credit: " + summary["credit"])
 
 
+_dur = {}
+
+
 def probe_dur(path):
-    try:
-        return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
-                                    capture_output=True, text=True).stdout.strip())
-    except Exception:
-        return None
+    """seconds of a clip; a browser recording does not store them, so there the pictures are counted through"""
+    if path not in _dur:
+        said = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True, errors="replace").stdout.strip()
+        if not re.fullmatch(r"[\d.]+", said):
+            log = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-an", "-f", "null", "-"], capture_output=True, text=True, errors="replace").stderr
+            h, m, s = (re.findall(r"time=(\d+):(\d+):([\d.]+)", log) or [(0, 0, 0)])[-1]
+            said = int(h) * 3600 + int(m) * 60 + float(s)
+        _dur[path] = float(said) or None
+    return _dur[path]
 
 
 if __name__ == "__main__":

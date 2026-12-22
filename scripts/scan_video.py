@@ -46,7 +46,7 @@ def main():
         sys.exit("no picture in %s" % src)
 
     # per-frame stats at 4 fps: brightness, motion (YDIF), sharpness (edge-detected brightness)
-    vf = "fps=4,scale=320:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG,metadata=print:key=lavfi.signalstats.YDIF"
+    vf = "fps=4,scale=320:-2,format=yuv420p,signalstats,metadata=print:key=lavfi.signalstats.YAVG,metadata=print:key=lavfi.signalstats.YDIF"
     st = ff(["-i", src, "-vf", vf, "-f", "null", "-"])
     yavg = [float(x) for x in re.findall(r"YAVG=([0-9.]+)", st)]
     ydif = [float(x) for x in re.findall(r"YDIF=([0-9.]+)", st)]
@@ -58,7 +58,7 @@ def main():
     cuts = [float(x) for x in re.findall(r"pts_time:([0-9.]+)", log)]
     print("shot changes: %s" % (", ".join("%.2f" % c for c in cuts) or "none (one continuous shot)"))
 
-    ed = ff(["-i", src, "-vf", "fps=4,scale=320:-2,edgedetect=low=0.08:high=0.2,signalstats,metadata=print:key=lavfi.signalstats.YAVG",
+    ed = ff(["-i", src, "-vf", "fps=4,scale=320:-2,edgedetect=low=0.08:high=0.2,format=yuv420p,signalstats,metadata=print:key=lavfi.signalstats.YAVG",
              "-f", "null", "-"])
     edge = [float(x) for x in re.findall(r"YAVG=([0-9.]+)", ed)]
     n = min(len(yavg), len(ydif), len(edge))

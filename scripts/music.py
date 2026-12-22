@@ -63,9 +63,10 @@ def get(track_id, out, length, start):
     if re.fullmatch(r"[\d.]+", have):  # a track shorter than asked for still fades out at its own end
         length = round(min(length, float(have) - start), 2)
     if length <= 1:
+        os.remove(raw)
         sys.exit(f"the track is only {have} s long: choose an earlier --start")
     fade_out = max(0.0, length - 0.38)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-i", raw, "-t", str(length),
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-i", raw, "-vn", "-t", str(length),
                     "-af", f"afade=t=in:d=0.4,afade=t=out:st={fade_out:.2f}:d=0.38", "-ar", "48000", out], check=True)
     os.remove(raw)
     lic = "CC0 1.0 (no attribution needed)" if meta["license"] == "cc0" else f"CC BY {meta.get('license_version', '4.0')}"

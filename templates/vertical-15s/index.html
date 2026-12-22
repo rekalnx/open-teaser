@@ -154,8 +154,8 @@
     }
 
     document.querySelectorAll("[data-var-text]").forEach((e) => { const t = v[e.dataset.varText]; if (t != null) e.textContent = t; });
-    // shrink a text until it fits its box on one line (again once the fonts are in): names are longer than BRAND
-    const fitAll = () => document.querySelectorAll("[data-var-text]").forEach((e) => {
+    // shrink the name and the big word until they fit their box on one line (again once the fonts are in): names are longer than BRAND
+    const fitAll = () => document.querySelectorAll(".wordmark, .word").forEach((e) => {
       e.style.whiteSpace = "nowrap"; e.style.fontSize = "";
       let px = parseFloat(getComputedStyle(e).fontSize);
       while (e.scrollWidth > e.clientWidth && px > 24) { px -= 2; e.style.fontSize = px + "px"; } });

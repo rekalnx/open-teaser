@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-check for film.py on made-up material: python3 test_film.py   (about a minute; also proves the install)
+"""Self-check for film.py on made-up material: python3 test_film.py   (two minutes on a desktop, much longer on a small laptop: run it in the background; also proves the install)
 
 test_film.py NAME runs one part only: fixed, free, clips, joins, shapes, sound, safety.
 The worst pack on purpose: flat drawings as photos, no textures, no air, no date.
@@ -144,13 +144,15 @@ def free(d):
     said = run("stills", spec, "1", ok=False)
     assert '"disco" is unknown' in said and "whisper" in said and "Traceback" not in said, said[-400:]
     word = dict(text="$word", style="rise")
-    for wrong in (dict(side="lft"), dict(turn=3), dict(slide="50"), dict(type={"text": "a"}), dict(type=[{"text": "a", "place": "back"}]), dict(shot="card", fill="p.png"), dict(shot="page", picture={}, box=[10, 20, 90, 80]), dict(shot="panels", base={}, parts=[{}, {}, {}], step=0),
-                  dict(shot="material", zoom=[1.2]), dict(shot="material", zoom=1.2), dict(at=[50, 40]), dict(at=[]), dict(at=.5), dict(move="pull", land=0), dict(shot="split", way="diagonal", parts=[{}, {}]),
-                  dict(shot="split", parts=[{"sound": "hit"}, {}]), dict(type=[{**word, "in": "0.3"}]), dict(type=[{**word, "out": "end"}]), dict(type=[{**word, "size": "big"}]), dict(size=[900]), dict(size="big")):
+    for says, wrong in (("side is", dict(side="lft")), ("turn is", dict(turn=3)), ("slide is", dict(slide="50")), ("type is a list", dict(type={"text": "a"})), ("place is", dict(type=[{"text": "a", "place": "back"}])),
+                        ("fill is a shot", dict(shot="card", fill="p.png")), ("box of a page", dict(shot="page", picture={}, box=[10, 20, 90, 80])), ("step is", dict(shot="panels", base={}, parts=[{}, {}, {}], step=0)), ("gap is", dict(shot="split", parts=[{}, {}], gap=900)),
+                        ("zoom is", dict(shot="material", zoom=[1.2])), ("zoom is", dict(shot="material", zoom=1.2)), ("not percent", dict(at=[50, 40])), ("at is", dict(at=[])), ("at is", dict(at=.5)), ("land is", dict(move="pull", land=0)), ("way is", dict(shot="split", way="diagonal", parts=[{}, {}])),
+                        ("a sound belongs", dict(shot="split", parts=[{"sound": "hit"}, {}])), ('"in" is', dict(type=[{**word, "in": "0.3"}])), ('"out" is', dict(type=[{**word, "out": "end"}])), ('"size" is', dict(type=[{**word, "size": "big"}])), ("size is the height", dict(type=[{**word, "size": -5}])),
+                        ("size is", dict(size=[900])), ("size is", dict(size="big")), ("clip is", dict(clip=None)), ('its start "t"', dict(t="x"))):
         try:
-            cuts.proof(dict(length=12, lift=4, shots=[{"t": 0, "shot": "product", **wrong}, {"t": 4, "shot": "product"}]))
+            cuts.proof(dict(length=12, lift=4, name=9, shots=[{"t": 0, "shot": "product", **wrong}, {"t": 4, "shot": "product"}]))
         except SystemExit as e:
-            assert str(e.code) not in ("", "0"), wrong
+            assert says in str(e.code), f"{wrong}: {e.code}"
         else:
             raise AssertionError(f"nobody stopped {wrong}")
     odd = dict(product=[{**facts["product"][0], **x} for x in (dict(black=True, dim=["top", "shoulder", "corner", "heart", "low", "left", "right", "base"]), dict(wide=True), dict(px=300., stand=True, held=True), dict(mask=False))],
@@ -169,6 +171,14 @@ def free(d):
         early = [x for s in cut["shots"] if s["t"] < cut["lift"] - .01 for x in [s, *s.get("parts", []), s.get("base", {})] if x.get("shot") == "product" and x.get("clip") == 1]
         assert not early, f"seed {seed}: the end is shown before the lift: {early}"
         assert any(s.get("clip") == 1 for s in cut["shots"] if s["t"] >= cut["lift"]), f"seed {seed}: the clip of the end is not used"
+        assert cut["shots"][-1]["clip"] == 1, f"seed {seed}: the film ends on the state before"
+    # without an outline nothing can stand behind it; and what happens in a dark clip is shown in that clip
+    facts["product"][1]["mask"], facts["product"][2] = False, {**facts["product"][2], "black": True, "own": .002, "moment": 5., "mask": False}
+    facts["texture"][0]["moment"] = None
+    for seed in range(1, 9):
+        cut = director.plan({**sp0, "length": 24, "seed": seed}, film.styles()["velocity"], film.tracks(), 3, 3, True, True, facts)
+        assert not [s for s in cut["shots"] if s.get("clip") == 1 and any(x.get("place") == "behind" for x in s.get("type", []))], f"seed {seed}: a word behind a clip without an outline"
+        assert any(s.get("clip") == 2 and "from" in s for s in cut["shots"]), f"seed {seed}: the clip in which something happens was swapped"
 
 
 def joins(d):
@@ -210,6 +220,8 @@ def shapes(d):
     said = run("prep", spec)
     assert said.count("wider than an upright frame") == 1 and "its own transparency" in said, said
     film, cuts, director = engine()
+    drawn = np.float32([[40, 0], [60, 0], [60, 20], [62, 24], [90, 30], [96, 34], [98, 40], [98, 180], [94, 186], [6, 186], [2, 180], [2, 40], [10, 30], [38, 24]])         # a bottle in 14 points
+    assert np.ptp(film.rounded(drawn)[:, 0]) < 99, "an outline drawn by hand bellies out along its straight sides"
     film.setup(spec, "velocity", 15)
     a, b, k, p = film.S["prod"]
     assert a["wide"] and not b["wide"] and 1 <= a["gain"] < 1.5, "a strong red must not be raised until it is pink"
@@ -295,7 +307,7 @@ def sound(d):
     with open(plan, "w", encoding="utf-8") as f:
         json.dump(cut, f)
     assert 'no sound "gone.wav"' in run("stills", spec, "1", ok=False)
-    # every track with a tempo has its strokes where that tempo puts them, counted from the lift
+    # every track with a tempo has its strokes where that tempo puts them, counted from the lift. Finds a tempo some percent off, not one 4/3 or 1.5 times wrong
     from scipy.ndimage import maximum_filter1d
     from scipy.signal import stft
 

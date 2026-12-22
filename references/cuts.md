@@ -113,7 +113,7 @@ Lively is contrast, not speed. We measured ten brand teasers frame by frame: in 
 
 ## Light
 
-- Before the lift: `whisper`, `strip`, `scan`, `silhouette`, `eclipse`, `moon`, `candle`. The edge of the product stays visible: dark is not black.
+- Before the lift: `whisper`, `strip`, `scan`, `silhouette`, `eclipse`, `moon`, `candle`. The edge of the product stays visible: dark is not black. `whisper`, `silhouette` and `eclipse` draw the outline: not on a product in a hand, where it runs across the fingers.
 - At the lift: `dawn`, or the style's own bright light. This is the biggest change of light in the film; nothing before it may be as bright.
 - After it: two or three lights in turn, not eight. Repeating one (always the blinds on the wide shot) makes a place out of it.
 - A `material` is lit more flatly than a product: the same light gives it another colour, and `level: low` alone is warm. Between two cold shots give it a cold `light` too, and look.
@@ -138,8 +138,8 @@ At most three kinds in one film, and never two visible joins in a row.
 ## Words
 
 - Keep words between about 300 and 1590 px from the top: above and below, the buttons and captions of the apps lie over the film.
-- One word on screen at a time, up to three short words in it. The `$line` is longer: it goes over the name as its `label`, or alone on a calm shot of 2.5 s or more (`"style": "track", "size": 64`); `plan` says so when a cut has no place for it. A word needs its entrance, then half a second whole, then a quarter to leave: about 1 s with `stamp`, 1.1 with `halves` or `type`, 1.4 to 1.6 with `rise`, `track`, `wipe` and `settle` (measured). The director never goes below that. When the film is too short for all words it says which ones it left out: tell the person, and offer a longer film or a style with `stamp`. Two words that must both be there can be one note.
-- Words live in the picture: behind the product, on its edge, in the calmest band. A caption in the middle of everything is a slide. On a bright, warm wall a word behind the product turns weak: leave out `place` and it stands in front, clean.
+- One word on screen at a time, up to three short words in it. The `$line` is longer: it goes over the name as its `label`, or alone on a calm shot of 2.5 s or more (`"style": "track", "size": 64`); `plan` says so when a cut has no place for it. A word needs its entrance, then half a second whole, then a quarter to leave: about 1 s with `stamp`, 1.1 with `type`, 1.4 to 1.6 with `halves`, `rise`, `track`, `wipe` and `settle` (measured). The director never goes below that. When the film is too short for all words it says which ones it left out: tell the person, and offer a longer film or a style with `stamp`. Two words that must both be there can be one note.
+- Words live in the picture: behind the product (only where `prep` found its outline: without one the shot falls back to another clip), on its edge, in the calmest band. A caption in the middle of everything is a slide. On a bright, warm wall a word behind the product turns weak: leave out `place` and it stands in front, clean.
 - One entrance for all the words of a film, another one only for the name.
 - `ghost`, `side`, `count` and `line` are second voices; use one of them, small or once.
 - Drawn lines (`rule`, `ring`, `box`, `corners`, `ticks`) must point at something.
@@ -164,7 +164,7 @@ At most three kinds in one film, and never two visible joins in a row.
 | 45 to 60 s | the same with a breath and a second, quicker run. Needs six or more different pictures |
 | over 60 s | chapters: write it by hand, each chapter with its own light and tempo. Bundled tracks run about 45 s after their lift, then a passage comes back; use the person's own music |
 
-A longer film needs more pictures, not longer shots. With one photo stay under 20 s and say why.
+A longer film needs more pictures, not longer shots. Count about 9 s for each different picture: with one photo that is a film of 9 to 12 s. Say why.
 
 ## Things that happen
 
