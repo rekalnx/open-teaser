@@ -2,7 +2,7 @@
 
 A skill for AI agents (Hermes Agent, or any agent that reads `SKILL.md`) that makes short product teasers from real footage and photos. It has two engines:
 
-- **Film engine** (`scripts/film.py`): a 30 s vertical film with sound, in three models. It starts in the dark with a light creeping along the product's edge, opens on the music's lift and ends on one long pull back to the name. It relights the footage, sets type behind the product and puts sound under every move. Python only.
+- **Film engine** (`scripts/film.py`): vertical films with sound, 6 to 180 seconds. It relights the footage, finds the product's outline, sets type behind it, lets the camera and the light follow the track, and lands the cuts on its beat. Fifteen edit styles plan a film at any length; the plan is a plain JSON shot list an agent can rewrite shot by shot. Python only.
 - **Composer** (`scripts/build.py`): 10-24 s, 9:16 or 16:9, many edit styles, written as HTML and rendered to MP4 with [HyperFrames](https://github.com/heygen-com/hyperframes).
 
 The composer works from the product's own pictures: hand it a few photos and a short clip, and it cuts them like a brand film. Shot scales change on every cut, the stills get light sweeps and focus pulls, one word is filled with the product's material, every cut sits on the music's beat, and the name lands on a hard-cut end card. The timings and eases come from frame-by-frame measurements of brand teasers and launch films.
@@ -11,11 +11,13 @@ The composer works from the product's own pictures: hand it a few photos and a s
 
 ```
 SKILL.md                    the procedure and the rules
-references/                 film (the film engine), brief, assets, concept, structure, design, motion, sound, QA
-scripts/film.py             film engine: calm, rhythm, editorial
-scripts/test_film.py        its self-check, about a minute
+references/                 film (the film engine), cuts (cutting freely), brief, assets, concept, structure, design, motion, sound, QA
+scripts/film.py             film engine: prep, list, show, plan, stills, draft, final
+scripts/director.py         writes a shot list from a style, a length and a track
+scripts/cuts.py             what a shot list can say: lights, moves, shots, joins, type, looks
+scripts/test_film.py        its self-check, about two minutes
 scripts/build.py            composer: style + pack + copy + music -> HyperFrames project
-bank/                       edit styles, engine kit, music, sound effects, the film engine's music and typeface
+bank/                       edit styles, engine kit, music, sound effects, the film engine's 15 styles, 34 tracks and 7 typefaces
 templates/product-20s/      a 20 s 9:16 teaser built from an asset pack (fictional speaker, music included)
 templates/vertical-15s/     a 15 s 9:16 type-only teaser for when there are no pictures
 templates/asset-builder/    renders a product pack in three.js for simple shapes
@@ -46,8 +48,10 @@ Write a `film.json` beside your clips (see `references/film.md`), then:
 
 ```bash
 python3 scripts/film.py prep film.json     # look at prep.jpg, add the product boxes, run again
+python3 scripts/film.py list styles
+python3 scripts/film.py plan film.json --model velocity --length 47     # writes cut.json; change it, add "cut": "cut.json" to film.json
 python3 scripts/film.py stills film.json
-python3 scripts/film.py final film.json --model calm
+python3 scripts/film.py final film.json
 ```
 
 ## Try the template by hand

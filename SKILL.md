@@ -1,7 +1,7 @@
 ---
 name: teaser
-description: Make a short product teaser film from the product's own footage or photos, cut like a brand teaser. Two engines - a film engine for 30 s vertical films with sound in three models (calm, rhythm, editorial), and a HyperFrames composer with a bank of edit styles for 10-24 s in 9:16 or 16:9. Both come with music, a grade, type that is part of the picture and checks on the finished file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
-version: 4.1.0
+description: Make a short product teaser film from the product's own footage or photos, cut like a brand teaser. Two engines - a film engine for vertical films with sound at any length (6 to 180 s), with fifteen edit styles, 34 music tracks and a free shot list for cutting your own way, and a HyperFrames composer for 10-24 s in 9:16 or 16:9. Both come with music, a grade, type that is part of the picture and checks on the finished file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
+version: 5.0.0
 author: rekalnx
 license: MIT
 platforms: [linux, macos, windows]
@@ -23,11 +23,19 @@ A teaser sells curiosity, not features: one idea, very few words, the product ha
 
 | The person has | Use |
 |---|---|
-| Real footage or photos of the product, and wants a vertical teaser (**the default**) | **Film engine**: `scripts/film.py`, 30 s, 9:16. Read `references/film.md` and follow its steps. Everything below about HyperFrames, the procedure and the teaser laws belongs to the composer: skip it |
-| A 16:9 film, 10-24 s, or a product that must stay hidden | **Composer**: the procedure below |
+| Real footage or photos of the product, and wants a vertical teaser (**the default**) | **Film engine**: `scripts/film.py`, any length, 9:16. Read `references/film.md` and follow its steps; read `references/cuts.md` to cut freely. Everything below about HyperFrames, the procedure and the teaser laws belongs to the composer: skip it |
+| A 16:9 film, or a product that must stay hidden (10-24 s) | **Composer**: the procedure below |
 | No pictures at all | Hand-built `templates/vertical-15s/`; say it is the low-ceiling version |
 
 Film engine, first time on a machine: it needs `python3-numpy python3-scipy python3-opencv python3-pil` (apt; ask before installing), then `python3 ${HERMES_SKILL_DIR}/scripts/test_film.py` must print PASS. Node is not needed.
+
+**Create, do not fill in.** The styles are starting points. Decide the idea first, plan a film, then change the shot list until it could only be this product's film: another opening, another light at the lift, a tempo of its own. Offer two or three directions that differ in kind, not in colour. The person's wish for length, mood or music always wins over a style.
+
+```bash
+python3 ${HERMES_SKILL_DIR}/scripts/film.py list                     # styles, music, lights, shots, cuts, moves, tempos, type, looks, grounds, fonts
+python3 ${HERMES_SKILL_DIR}/scripts/film.py show film.json lights    # the same as pictures on this product (also looks, type, shots, cuts)
+python3 ${HERMES_SKILL_DIR}/scripts/film.py plan film.json --model velocity --length 47
+```
 
 Both engines: **no placeholder and no name from an example may reach the film.** Every word on screen comes from the person or was approved by them.
 
@@ -47,7 +55,7 @@ HyperFrames owns the render contract and the CLI. This skill owns the method, th
 - "Make a teaser / coming-soon / launch video / promo for <product>"
 - A short film that announces something: a product, an app, a feature, an event, a drop, a date.
 
-Not for explainers (dense information), tutorials, or anything longer than 30 s: use the `hyperframes` skill for those.
+Not for explainers (dense information) or tutorials: use the `hyperframes` skill for those.
 
 ## Step 0 - before the composer (every session)
 
@@ -117,9 +125,10 @@ When the person wants something no style does, build by hand from a template and
 
 | File | What |
 |---|---|
-| `scripts/film.py`, `references/film.md` | Film engine (`prep`, `stills`, `draft`, `final`) and its guide |
+| `scripts/film.py`, `references/film.md` | Film engine (`prep`, `list`, `show`, `plan`, `stills`, `draft`, `final`) and its guide |
+| `scripts/director.py`, `scripts/cuts.py`, `references/cuts.md` | Writes a shot list from a style; the vocabulary of a shot list; the book on cutting freely |
 | `scripts/test_film.py` | Self-check of the film engine on made-up material |
-| `bank/film/` | The film engine's music, lift times, typeface and credits |
+| `bank/film/` | The film engine's styles, music with lift times and feel, typefaces and credits |
 | `bank/styles/*.json`, `README.md` | Edit styles; the style format, every transition, move and type effect, and the bar a style must clear |
 | `bank/kit/teaser-kit.js`, `.css` | The engine (TK): transitions, camera moves, type fx, overlays, end cards |
 | `bank/music/`, `bank/sfx/` | Music beds with beat grids, sound effects, `index.json`, `CREDITS.md` |

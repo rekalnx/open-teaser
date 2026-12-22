@@ -1,0 +1,21 @@
+{
+ "feel": "long moves, circles and slats, a ring of light",
+ "fits": ["perfume", "skincare", "watch", "interior"],
+ "music": ["petrichor-bloom", "cirrus-float", "dawn-hymn", "penumbra-strings", "filaments-piano"],
+ "pace": [3.0, 2.3],
+ "tempo": "breathe",
+ "lift": 0.33,
+ "dark": ["whisper", "strip", "moon"],
+ "bright": ["sun", "halo", "window"],
+ "moves": ["drift", "settle", "steady"],
+ "speeds": ["normal", "slow"],
+ "sway": 0,
+ "pulse": 0.004,
+ "glow": 0.05,
+ "dust": 0.8,
+ "cuts": {"cut": 6, "iris": 2, "slit": 1, "mix": 2},
+ "word": "rise",
+ "notes": "list",
+ "special": ["inset", "split"],
+ "end": "hero"
+}

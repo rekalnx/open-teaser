@@ -1,13 +1,60 @@
 # Film engine credits
 
-The music files are 31 s excerpts of the works below, cut and re-encoded. Every video that uses one needs its credit line in the caption.
+## Music
 
-Licence for all three: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+All music here is by **Scott Buckley** (www.scottbuckley.com.au), licence CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 
-- `calm-petrichor.m4a`: "Petrichor" by Scott Buckley, 158.3-189.3 s. Source: https://www.scottbuckley.com.au/library/petrichor/
-- `rhythm-nightfall.m4a`: "Nightfall" by Scott Buckley, 119.1-150.1 s. Source: https://www.scottbuckley.com.au/library/nightfall/
-- `editorial-signal-to-noise.m4a`: "Signal to Noise" by Scott Buckley, 190.5-221.5 s. Source: https://www.scottbuckley.com.au/library/signal-to-noise/
+The files are excerpts of the works below: cut, faded at both ends and re-encoded. Every video that uses one needs its credit line in the caption; the engine prints it:
 
-Caption credit: Music: "<title>" by Scott Buckley (www.scottbuckley.com.au), CC BY 4.0
+    Music: "<title>" by Scott Buckley (www.scottbuckley.com.au), CC BY 4.0
 
-`TeaserSerif-Regular.ttf` is the Latin part of Playfair Display 1.203 (https://github.com/clauseggers/Playfair-Display), renamed as its licence asks of changed versions. SIL Open Font License 1.1, see `OFL.txt`.
+| File | Work | Part used | Source |
+|---|---|---|---|
+| `calm-petrichor.m4a` | Petrichor | 2:38.3 to 3:09.3 | https://www.scottbuckley.com.au/library/petrichor/ |
+| `rhythm-nightfall.m4a` | Nightfall | 1:59.1 to 2:30.1 | https://www.scottbuckley.com.au/library/nightfall/ |
+| `editorial-signal-to-noise.m4a` | Signal to Noise | 3:10.5 to 3:41.5 | https://www.scottbuckley.com.au/library/signal-to-noise/ |
+| `anabasis-glide.opus` | Anabasis II | 1:33.7 to 2:31.3 | https://www.scottbuckley.com.au/library/anabasis-ii/ |
+| `aphelion-rise.opus` | Aphelion | 1:24.2 to 2:33.8 | https://www.scottbuckley.com.au/library/aphelion/ |
+| `aurora-bloom.opus` | Aurora | 3:35.3 to 4:32.9 | https://www.scottbuckley.com.au/library/aurora/ |
+| `cirrus-float.opus` | Cirrus | 0:06.4 to 1:16.0 | https://www.scottbuckley.com.au/library/cirrus/ |
+| `convergence-pulse.opus` | Convergence | 0:52.6 to 1:50.2 | https://www.scottbuckley.com.au/library/convergence/ |
+| `discovery-drive.opus` | Discovery | 1:29.3 to 2:38.9 | https://www.scottbuckley.com.au/library/discovery/ |
+| `effervescence-jazz.opus` | Effervescence | 4:32.8 to 5:38.4 | https://www.scottbuckley.com.au/library/effervescence/ |
+| `electric-night.opus` | Electric Dreams | 3:12.4 to 4:22.0 | https://www.scottbuckley.com.au/library/electric-dreams/ |
+| `emergent-dark.opus` | Emergent | 1:00.9 to 2:10.5 | https://www.scottbuckley.com.au/library/emergent/ |
+| `escape-velocity.opus` | Escape Velocity | 2:17.2 to 3:26.8 | https://www.scottbuckley.com.au/library/escape-velocity/ |
+| `filaments-piano.opus` | Filaments | 0:55.3 to 2:04.9 | https://www.scottbuckley.com.au/library/filaments/ |
+| `golden-hour.opus` | Golden Hour | 3:16.6 to 4:26.2 | https://www.scottbuckley.com.au/library/golden-hour/ |
+| `horizons-drive.opus` | Horizons | 1:56.8 to 2:54.4 | https://www.scottbuckley.com.au/library/horizons/ |
+| `dawn-hymn.opus` | Hymn to the Dawn | 2:10.1 to 3:07.7 | https://www.scottbuckley.com.au/library/hymn-to-the-dawn/ |
+| `katabasis-energy.opus` | Katabasis II | 3:34.7 to 4:32.3 | https://www.scottbuckley.com.au/library/katabasis-ii/ |
+| `machina-glitch.opus` | Machina | 2:49.7 to 3:59.3 | https://www.scottbuckley.com.au/library/machina/ |
+| `meanwhile-dream.opus` | Meanwhile | 1:57.3 to 3:06.9 | https://www.scottbuckley.com.au/library/meanwhile/ |
+| `neon-synth.opus` | Neon | 0:07.4 to 1:17.0 | https://www.scottbuckley.com.au/library/neon/ |
+| `nightfall.opus` | Nightfall | 1:43.2 to 2:52.8 | https://www.scottbuckley.com.au/library/nightfall/ |
+| `nightfall-high.opus` | Nightfall | 2:32.3 to 3:41.9 | https://www.scottbuckley.com.au/library/nightfall/ |
+| `omega-tide.opus` | Omega | 0:20.2 to 1:29.8 | https://www.scottbuckley.com.au/library/omega/ |
+| `origami-groove.opus` | Origami | 0:02.2 to 1:07.8 | https://www.scottbuckley.com.au/library/origami/ |
+| `penumbra-strings.opus` | Penumbra | 1:19.1 to 2:16.7 | https://www.scottbuckley.com.au/library/penumbra/ |
+| `petrichor-bloom.opus` | Petrichor | 2:22.3 to 3:31.9 | https://www.scottbuckley.com.au/library/petrichor/ |
+| `phoenix-chamber.opus` | Phoenix (2026) | 1:57.3 to 2:54.9 | https://www.scottbuckley.com.au/library/phoenix-2026/ |
+| `red-machine.opus` | Red | 1:25.3 to 2:22.9 | https://www.scottbuckley.com.au/library/red/ |
+| `resonance-pulse.opus` | Resonance | 2:18.3 to 3:27.9 | https://www.scottbuckley.com.au/library/resonance/ |
+| `signal-to-noise.opus` | Signal to Noise | 2:58.0 to 4:07.6 | https://www.scottbuckley.com.au/library/signal-to-noise/ |
+| `signal-first.opus` | Signal to Noise | 0:33.9 to 1:43.5 | https://www.scottbuckley.com.au/library/signal-to-noise/ |
+| `climb-steady.opus` | The Climb | 2:57.7 to 4:07.2 | https://www.scottbuckley.com.au/library/the-climb/ |
+| `nature-piano.opus` | Within Our Nature | 1:30.2 to 2:39.8 | https://www.scottbuckley.com.au/library/within-our-nature/ |
+
+## Typefaces
+
+All under the SIL Open Font License 1.1, see `fonts/OFL.txt`. Each file is the Latin part of one weight.
+
+| File | Typeface | Copyright |
+|---|---|---|
+| `serif.ttf` | Playfair Display 1.203, renamed TeaserSerif as its licence asks of changed versions | Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display" |
+| `garamond.ttf` | EB Garamond, regular | Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12) |
+| `tight.ttf` | Inter Tight, bold | Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight) |
+| `sans.ttf` | Inter, regular | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) |
+| `black.ttf` | Archivo Black | Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack) |
+| `geometric.ttf` | Montserrat, regular | Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat) |
+| `mono.ttf` | JetBrains Mono, medium | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) |

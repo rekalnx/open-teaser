@@ -1,0 +1,23 @@
+{
+ "feel": "cuts on the beat, the product still while its world changes",
+ "fits": ["drinks", "sneakers", "audio", "perfume"],
+ "music": ["nightfall", "omega-tide", "convergence-pulse", "signal-to-noise"],
+ "pace": [1.6, 1.0],
+ "tempo": "burst",
+ "lift": 0.3,
+ "open": "panels",
+ "dark": ["strip", "whisper", "scan"],
+ "bright": ["sun", "halo", "blinds", "sweep"],
+ "moves": ["settle", "rush", "swing"],
+ "speeds": ["normal", "ramp-down", "ramp-up"],
+ "sway": 3,
+ "pulse": 0.012,
+ "glow": 0.06,
+ "dust": 0.5,
+ "ticks": true,
+ "cuts": {"cut": 8, "push-side": 1, "push-up": 1, "whip": 1},
+ "word": "rise",
+ "notes": "worlds",
+ "special": ["split", "grid", "panels"],
+ "end": "hero"
+}

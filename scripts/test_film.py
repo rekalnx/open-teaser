@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-check for film.py on made-up material: python3 test_film.py   (about a minute; also proves the install)
+"""Self-check for film.py on made-up material: python3 test_film.py   (about two minutes; also proves the install)
 
 The worst pack on purpose: one flat drawing of a bottle as a photo, no textures, no air, no date.
 """
@@ -40,7 +40,8 @@ with tempfile.TemporaryDirectory() as d:
     bottle(os.path.join(d, "p.png"))
     write()
     assert "NEEDS A BOX" in run("prep", spec, ok=False)
-    write(product=[{"src": "p.png", "box": [34, 35.5, 66, 75.5]}])
+    boxed = [{"src": "p.png", "box": [34, 35.5, 66, 75.5]}]
+    write(product=boxed)
     assert "outline: ok" in run("prep", spec)
     for m in ("calm", "rhythm", "editorial"):
         out = os.path.join(d, m + ".jpg")
@@ -51,6 +52,38 @@ with tempfile.TemporaryDirectory() as d:
             assert t.mean() > 12 and t.std() > 4, f"{m}: picture {i} is empty"
         dark, lit = im[:480, 1350:1620].mean(), im[:480, 540:810].mean()
         assert m == "editorial" or lit > dark * 1.3, f"{m}: the light does not open at the lift ({dark:.0f} to {lit:.0f})"
+    # free films: every style plans a sound cut at any length and for any pack, and the light opens at the lift
+    sys.path.insert(0, os.path.dirname(FILM))
+    import cuts
+    import director
+    import film
+    sp0, _ = film.read_spec(spec)
+    film.S["spec"] = sp0
+    with open(os.path.join(os.path.dirname(FILM), "..", "references", "cuts.md"), encoding="utf-8") as f:
+        cuts.proof(json.loads(f.read().split("```json")[1].split("```")[0]))         # the example in the guide is a real one
+    for name, st in film.styles().items():
+        for length in (6, 15, 30, 47, 60, 180):
+            for seed in (1, 2):
+                for pack in ((6, 3, True, True), (1, 0, False, False)):
+                    cut = director.plan({**sp0, "length": length, "seed": seed, "style": st}, st, film.tracks(), *pack)
+                    cuts.proof(cut)
+                    assert length - cut["name"] <= 5, f"{name} {length} s: the name stands too long"
+    for m, length in (("noir", "12"), ("street", "17.5"), ("studio", "47")):
+        plan = os.path.join(d, m + ".json")
+        run("plan", spec, "--model", m, "--length", length, "--out", plan)
+        with open(plan, encoding="utf-8") as f:
+            cut = json.load(f)
+        write(product=boxed, cut=m + ".json")
+        out = os.path.join(d, m + ".jpg")
+        run("stills", spec, str(cut["lift"] - 1), str(cut["lift"] + 1.2), str(cut["length"] - 1.5), "--out", out)
+        im = [t.mean() for t in np.hsplit(cv2.imread(out)[:480, :810], 3)]
+        assert min(im) > 5 and im[1] > im[0] * 1.2, f"{m}: the light does not open at the lift {im}"
+    # a cut changed by hand: a wrong name stops with a sentence that lists the right ones
+    cut["shots"][0]["light"] = "disco"
+    with open(plan, "w", encoding="utf-8") as f:
+        json.dump(cut, f)
+    said = run("stills", spec, "1", ok=False)
+    assert '"disco" is unknown' in said and "whisper" in said and "Traceback" not in said, said[-400:]
     # a box on bare wall: no outline, and the film must still build with type in front
     write(product=[{"src": "p.png", "box": [34, 35.5, 66, 75.5], "outline": False}])
     assert "no outline" in run("prep", spec)
@@ -58,8 +91,6 @@ with tempfile.TemporaryDirectory() as d:
     # the user's own track: the lift is found where the level jumps (20 s)
     wav = os.path.join(d, "m.wav")
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=220:d=50", "-af", "volume='if(lt(t,20),0.05,0.8)':eval=frame", wav], check=True)
-    sys.path.insert(0, os.path.dirname(FILM))
-    import film
     out = os.path.join(d, "mix.wav")
     write(music={"src": "m.wav"}, model="calm", product=[{"src": "p.png", "box": [34, 35.5, 66, 75.5]}])
     sp, _ = film.read_spec(spec)

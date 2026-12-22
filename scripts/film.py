@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Film engine: a 30 s vertical teaser (1080x1920, 30 fps) from real footage, in three models.
+"""Film engine: vertical teasers (1080x1920, 30 fps) of any length from real footage, with sound.
 
   python3 film.py prep   film.json             cut the clips, find the product outlines, write prep.jpg (look at it)
+  python3 film.py list   [lights|cuts|...]     everything a film can be made of, in words
+  python3 film.py show   film.json lights      the same as pictures, on your own product
+  python3 film.py plan   film.json             the director writes a cut to cut.json, for you to change
   python3 film.py stills film.json [t ...]     one contact sheet, a frame per shot (or at the times given)
   python3 film.py draft  film.json             whole film, half size, 15 fps, with sound
   python3 film.py final  film.json             whole film, full quality, with sound
 
-Options: --model calm|rhythm|editorial (overrides the file)   --workers N   --out FILE
-film.json is described in references/film.md. Needs ffmpeg, numpy, scipy, opencv, pillow.
-
-calm       long moves, iris and slit reveals, a ring, dust in the light   (lift at 10.0 s)
-rhythm     cuts on the bar, triptych, product held still while its world changes (lift at 9.0 s)
-editorial  a magazine page in monochrome, one colour kept, frames that slide  (lift at 12.0 s)
+Options: --model STYLE   --length SECONDS   --seed N   --workers N   --out FILE     (they win over film.json)
+Briefs: references/film.md. Cuts: references/cuts.md. Needs ffmpeg, numpy, scipy, opencv, pillow.
 """
 import argparse
 import functools
@@ -37,9 +36,9 @@ cv2.setNumThreads(1)
 W, H, FPS, SFPS, END = 1080, 1920, 30, 25, 30.0
 HERE = os.path.dirname(os.path.abspath(__file__))
 BANK, SFX = os.path.join(HERE, "..", "bank", "film"), os.path.join(HERE, "..", "bank", "sfx")
-MODELS = {"calm": dict(at=10.0, name=26.3, fade=26.8), "rhythm": dict(at=9.0, name=26.25, fade=27.0),
-          "editorial": dict(at=12.0, name=20.4, fade=27.0)}
-S = {}  # the loaded film: spec, clips, shot list; filled by setup() in every worker
+FIXED = {"calm": dict(at=10.0, name=26.3, fade=26.8, music="calm-petrichor"), "rhythm": dict(at=9.0, name=26.25, fade=27.0, music="rhythm-nightfall", ticks=True),
+         "editorial": dict(at=12.0, name=20.4, fade=27.0, music="editorial-signal-to-noise", look="mono")}      # three finished edits of exactly 30 s
+S = {}  # the loaded film: spec, clips, timing, shot list; filled by setup() in every worker
 
 
 def die(msg):
@@ -62,27 +61,65 @@ YF, XF = np.mgrid[0:H, 0:W].astype(np.float32)
 IMG = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff")
 
 
-def read_spec(path, model=None):
+def styles():
+    """the recipes the director cuts from: bank/film/styles/*.json"""
+    d = os.path.join(BANK, "styles")
+    return {f[:-5]: dict(json.load(open(os.path.join(d, f), encoding="utf-8")), name=f[:-5]) for f in sorted(os.listdir(d)) if f.endswith(".json")}
+
+
+def tracks():
+    return json.load(open(os.path.join(BANK, "music.json"), encoding="utf-8"))
+
+
+def face(sp, name):
+    """a typeface: a name from bank/film/fonts, or a font file beside the brief"""
+    b = os.path.join(BANK, "fonts", name + ".ttf")
+    f = b if re.fullmatch(r"[a-z-]+", name) and os.path.isfile(b) else os.path.join(sp["root"], name)
+    if not os.path.isfile(f):
+        die(f'no typeface "{name}": use one of {", ".join(sorted(x[:-4] for x in os.listdir(os.path.join(BANK, "fonts")) if x.endswith(".ttf")))}, or a .ttf beside film.json')
+    return f
+
+
+def read_spec(path, model=None, length=None, seed=None):
     try:
         sp = json.load(open(path, encoding="utf-8"))
     except (OSError, ValueError) as e:
         die(f"{path}: {e}")
     sp["root"] = os.path.dirname(os.path.abspath(path))
+    if model or length or seed is not None:       # asked for on the command line: it wins over a cut written earlier
+        sp.pop("cut", None)
+    sp.update({k: v for k, v in (("length", length), ("seed", seed)) if v is not None})
     sp["model"] = model or sp.get("model", "rhythm")
-    if sp["model"] not in MODELS:
-        die(f"model must be one of {', '.join(MODELS)}")
+    sp["length"] = float(sp.get("length", 30))
+    if not 6 <= sp["length"] <= 180:
+        die("length must be 6 to 180 seconds")
+    if isinstance(sp.get("cut"), str):
+        try:
+            sp["cut"] = json.load(open(os.path.join(sp["root"], sp["cut"]), encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            die(f'the cut {sp["cut"]}: {e}')
+    if sp.get("cut"):
+        style = sp["cut"]
+    elif sp["model"] in FIXED and sp["length"] == 30:
+        style = {}
+    else:
+        style = sp["style"] = styles().get(sp["model"]) or die(f"model must be one of {', '.join(sorted({*FIXED, *styles()}))}")
+        import director
+        if sp.get("tempo") and sp["tempo"] not in director.TEMPO:
+            die(f'tempo must be one of {", ".join(director.TEMPO)}')
     for k in ("brand", "word", "line", "notes", "product"):
         if not sp.get(k):
             die(f'film.json needs "{k}"')
-    if len(sp["notes"]) != 3:
-        die('"notes" needs exactly three short words')
+    if not (len(sp["notes"]) == 3 if not style else 2 <= len(sp["notes"]) <= 5):
+        die('"notes" needs exactly three short words' if not style else '"notes" needs two to five short words')
     sp.setdefault("date", "")
     sp.setdefault("kind", "")
     sp.setdefault("note_label", "NOTE")
     sp.setdefault("folio", "N° 01")
-    sp["font"] = os.path.join(sp["root"], sp["font"]) if sp.get("font") else os.path.join(BANK, "TeaserSerif-Regular.ttf")
+    main = sp.get("font") or style.get("font") or "serif"
+    sp["font"], sp["label_font"] = face(sp, main), face(sp, sp.get("label_font") or style.get("label_font") or main)
     clips = [dict(c, role="product", id=f"product-{i+1}") for i, c in enumerate(sp["product"])]
-    clips += [dict(c, role="texture", id=f"texture-{i+1}") for i, c in enumerate(sp.get("textures", [])[:3])]
+    clips += [dict(c, role="texture", id=f"texture-{i+1}") for i, c in enumerate(sp.get("textures", [])[:3 if not style else 5])]
     clips += [dict(sp["air"], role="air", id="air")] if sp.get("air") else []
     for c in clips:
         c["path"] = os.path.join(sp["root"], c["src"])
@@ -92,10 +129,14 @@ def read_spec(path, model=None):
 
 
 def missing_glyphs(sp):
-    f = ImageFont.truetype(sp["font"], 60)
-    none = bytes(f.getmask("\uffff"))
     txt = "".join([sp["brand"], sp["word"], sp["line"], sp["date"], sp["kind"], sp["note_label"], sp["folio"], *sp["notes"]])
-    return sorted({c for c in txt + txt.upper() if not c.isspace() and bytes(f.getmask(c)) == none})
+    txt += "".join(str(y.get("text", "")) for x in (sp.get("cut") or {}).get("shots", []) for y in x.get("type", []) if not str(y.get("text", "")).startswith("$"))
+    out = set()
+    for x in {sp["font"], sp["label_font"]}:
+        f = ImageFont.truetype(x, 60)
+        none = bytes(f.getmask("\uffff"))
+        out |= {c for c in txt + txt.upper() if not c.isspace() and bytes(f.getmask(c)) == none}
+    return sorted(out)
 
 
 def save(d, path):
@@ -391,11 +432,14 @@ def beam(x0, ang, w):
     return 1 / (1 + np.exp(np.clip((d - w) / (w * .15), -30, 30)))
 
 
-def light(amb, *beams, pool=None):
-    warm, cool = (WARM, COOL) if S["spec"]["model"] != "editorial" else (WARM.mean(), COOL.mean())
+def light(amb, *beams, pool=None, tint=None, room=None, gobo=None):
+    """the light on one frame. tint and room colour the beams and the shadows; gobo is a pattern the beams fall through; a beam may carry its own colour"""
+    warm, cool = (WARM, COOL) if S["film"].get("look") != "mono" else (WARM.mean(), COOL.mean())
+    warm, cool = warm if tint is None else tint, cool if room is None else room
     L = np.full((qh, qw, 3), amb, np.float32) * cool
-    for (x0, ang, w, i) in beams:
-        L = L + (beam(x0, ang, max(w, 20)) * i)[..., None] * warm
+    for (x0, ang, w, i, *own) in beams:
+        b = beam(x0, ang, max(w, 20)) * i
+        L = L + (b if gobo is None else b * gobo)[..., None] * (own[0] if own else warm)
     if pool:
         x, y, r, i = pool
         L = L + (np.exp(-(((XX - x) / r) ** 2 + ((YY - y) / (r * 1.25)) ** 2)) * i)[..., None] * warm
@@ -433,8 +477,8 @@ def dust(im, L, t, amt, where=1):
 
 # --- type -----------------------------------------------------------------------------------------------
 @functools.lru_cache(400)
-def glyph(ch, size, q):
-    f = ImageFont.truetype(S["spec"]["font"], size)
+def glyph(ch, size, q, small=False):
+    f = ImageFont.truetype(S["spec"]["label_font" if small else "font"], size)
     w, pad = f.getlength(ch), 70
     im = Image.new("L", (int(w) + 2 * pad, int(size * 1.5) + 2 * pad), 0)
     ImageDraw.Draw(im).text((pad, pad), ch, font=f, fill=255)
@@ -442,25 +486,25 @@ def glyph(ch, size, q):
     return (cv2.GaussianBlur(a, (0, 0), q) if q else a), w, f.getmetrics()[0] + pad, pad
 
 
-def width(txt, size, track):
-    return sum(glyph(c, size, 0)[1] for c in txt) + track * (len(txt) - 1)
+def width(txt, size, track, small=False):
+    return sum(glyph(c, size, 0, small)[1] for c in txt) + track * (len(txt) - 1)
 
 
-def fits(txt, size, track=-4, room=940):
+def fits(txt, size, track=-4, room=940, small=False):
     """the largest size up to `size` that keeps the text inside the frame"""
-    return int(size * min(1, room / max(1, width(txt, size, track))))
+    return int(size * min(1, room / max(1, width(txt, size, track, small))))
 
 
-def word(txt, size, cx, base, t, t0, tout=None, track=-4, stag=.05, dur=.9, rise=0):
+def word(txt, size, cx, base, t, t0, tout=None, track=-4, stag=.05, dur=.9, rise=0, small=False):
     """letters settle one after another, blur to sharp; they leave by lifting and blurring"""
     L = np.zeros((H, W), np.float32)
-    x = cx - width(txt, size, track) / 2
+    x = cx - width(txt, size, track, small) / 2
     for i, c in enumerate(txt):
         p, o = eo(prog(t, t0 + i * stag, dur)), ss(prog(t, tout + i * .018, .3)) if tout else 0
-        w = glyph(c, size, 0)[1]
+        w = glyph(c, size, 0, small)[1]
         al = p * (1 - o)
         if al > .004 and c != " ":
-            g, _, bl, pad = glyph(c, size, int(round(max((1 - p) * 22, o * 14) / 2) * 2))
+            g, _, bl, pad = glyph(c, size, int(round(max((1 - p) * 22, o * 14) / 2) * 2), small)
             M = np.float32([[1, 0, x - pad], [0, 1, base + (1 - p) * rise - o * 50 - bl]])
             L = np.maximum(L, cv2.warpAffine(g, M, (W, H), flags=cv2.INTER_LINEAR) * al)
         x += w + track
@@ -483,10 +527,10 @@ def lab(txt, size, x, base, t, t0, tout=None, align="c", room=900):
     txt = txt.upper()
     if not txt:
         return None
-    size = fits(txt, size, size * .42, room)
+    size = fits(txt, size, size * .42, room, True)
     tr = size * .42
-    w = width(txt, size, tr)
-    return word(txt, size, {"l": x + w / 2, "c": x, "r": x - w / 2}[align], base, t, t0, tout, tr, .018, .7)
+    w = width(txt, size, tr, True)
+    return word(txt, size, {"l": x + w / 2, "c": x, "r": x - w / 2}[align], base, t, t0, tout, tr, .018, .7, small=True)
 
 
 def rule(x0, x1, y, t, t0, d=.9, tout=None, left=False):
@@ -545,8 +589,8 @@ def under(im, L, a, whole, ink):
 
 # A rig lights one shot: q runs 0 to 1 over the shot. It gives the room's level, the sun beams, a pool of light, lamps for the
 # product's edge, and how much of the light reaches the set behind the product.
-def rig(amb=.10, beams=(), pool=None, lamps=(), bg=.5):
-    return lambda q, u: dict(amb=amb(q, u) if callable(amb) else amb, beams=[b(q, u) for b in beams], pool=pool(q, u) if pool else None,
+def rig(amb=.10, beams=(), pool=None, lamps=(), bg=.5, own=1., tint=None, room=None, gobo=None, hug=36):
+    return lambda q, u: dict(own=own, hug=hug, tint=tint, room=room, gobo=gobo(q, u) if gobo else None, amb=amb(q, u) if callable(amb) else amb, beams=[b(q, u) for b in beams], pool=pool(q, u) if pool else None,
                              lamps=[a(q, u) for a in lamps], bg=bg(q, u) if callable(bg) else bg)
 
 
@@ -583,9 +627,9 @@ def dawn(d=1, t=1.2, top=.15):
 
 
 def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., rate=.85, lit=None, wd=None, front=None, motes=0, ink=1.,
-         curve=None, close=None, settle=0.):
+         curve=None, close=None, settle=0., ease=None, clock=None, sway=0.):
     """the product at T0 -> T1 px. k: the push lands fast and settles. slide: sideways travel in px. lit: a rig.
-    wd(t, y): type on the cap line. settle: a moving clip with type behind it runs back to its first frame, where the outline fits, in this time"""
+    ease(u), clock(u): the camera's and the footage's own timing. sway: px of a hand-held drift. wd(t, y): type on the cap line. settle: a moving clip with type behind it runs back to its first frame, where the outline fits, in this time"""
     to, lit = to or at, lit or sun()
     s0, s1 = sizes(c, T0, T1)
     if wd and curve:        # a pull-back: only where it ends has to leave room for the word
@@ -595,14 +639,15 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
     still = wd is not None and c["moving"] and c["mask"]     # the outline belongs to the first frame
     x0, y0, x1, y1 = c["bx"]
 
-    cam = lambda p: place(c, s0 * (s1 / s0) ** p, lerp(x0, x1, lerp(at[0], to[0], p)), lerp(y0, y1, lerp(at[1], to[1], p)), 540 + slide * (.5 - p), y)
+    cam = lambda p, u=0.: place(c, s0 * (s1 / s0) ** p, lerp(x0, x1, lerp(at[0], to[0], p)), lerp(y0, y1, lerp(at[1], to[1], p)),
+                                540 + slide * (.5 - p) + (sway * (np.sin(1.7 * u) + .4 * np.sin(3.1 * u + 1)) if sway else 0), y + (sway * .7 * np.sin(2.3 * u + 2) if sway else 0))
     behind = room(c, cam(1))       # decided once, by the framing the shot settles on
 
     def f(t, u):
-        p = curve(u) if curve else ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
-        M, now = cam(p), rate * settle * .5 * (1 - cl(u / settle)) ** 2 if still and settle else 0 if still else ts + u * rate
+        p = curve(u) if curve else ease(u) if ease else ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
+        M, now = cam(p, u), rate * settle * .5 * (1 - cl(u / settle)) ** 2 if still and settle else 0 if still else ts + (clock(u) if clock else u * rate)
         g, cz = lit(ss(cl(u / dur)), u), 1 - close(t) if close else 1
-        L = light(g["amb"] * cz, *[(x, a, w, i * cz) for x, a, w, i in g["beams"]], pool=g["pool"] and (*g["pool"][:3], g["pool"][3] * cz))
+        L = light(g["amb"] * cz, *[(x, a, w, i * cz, *o) for x, a, w, i, *o in g["beams"]], pool=g["pool"] and (*g["pool"][:3], g["pool"][3] * cz), tint=g["tint"], room=g["room"], gobo=g["gobo"])
         F = frame(c, now)
         im, m = warp(F, M), None
         if c["mask"]:
@@ -613,8 +658,8 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
             m, b = warp(mask(c["mask"]), M), warp(loose(c["mask"]), M)
             if not c["moving"]:
                 im = cv2.blendLinear(im, warp(F, M), 1 - b, b)
-            b = blur(m, 36)         # a wide soft border: a tight one draws a bright line round the product on a pale wall
-            G = cv2.multiply(L, three(g["bg"] + (1 - g["bg"]) * b))
+            b = blur(m, g["hug"])         # a wide soft border: a tight one draws a bright line round the product on a pale wall
+            G = cv2.multiply(L, three(g["bg"] + (g["own"] - g["bg"]) * b))
             e = sum(contour(c, follow(c, M, now), *a[:2], a[2] * cz) for a in g["lamps"]) if g["lamps"] else None
             if e is not None:
                 e = cv2.multiply(e, .22 + .9 * np.minimum(cv2.transform(im, np.full((1, 3), 1 / 3, np.float32)), .8))      # dark rubber answers less than glass
@@ -634,24 +679,27 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
     return f
 
 
-def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300):
+def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, rate=.9, ease=None):
     """material i in close-up; without that clip, a macro of the product stands in"""
     c = S["tex"][i] if i < len(S["tex"]) else None
     if c is None:
         a = [(.5, .16), (.35, .55), (.6, .85)][i % 3]
-        return prod(pick(i), 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, lit=strip(dir, 130, 1.3) if amb < .1 else sun(dir, 280, 1.2, amb=amb + .05))
+        return prod(pick(i), 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, ease=ease, lit=lit if lit else strip(dir, 130, 1.3) if amb < .1 else sun(dir, 280, 1.2, amb=amb + .05))
     fx, fy = c.get("focus", [50, 50])
     ax, ay = fx / 100 * c["sw"] - c["x0"], fy / 100 * c["h"]
     cover = max(W / c["w"], H / c["h"]) * c.get("zoom", 1.0)
 
     def f(t, u):
-        p = ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
+        p = ease(u) if ease else ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
         q = ss(cl(u / dur))
         M = place(c, cover * lerp(z0, z1, p), ax, ay, 540 + dir * 40 * (.5 - q), 960)
-        im = warp(frame(c, u * .9), M)
+        im = warp(frame(c, u * rate), M)
         if c.get("cool"):
             l = im.mean(2, keepdims=True)
             im = (l + (im - l) * .5) * np.array([1.10, 1.03, .93], np.float32)
+        if lit:     # a rig made for a product: no wall behind to hold back here, so its room is lit as the product would be
+            g = lit(q, u)
+            return im * light(max(g["amb"], amb), *g["beams"], pool=g["pool"], tint=g["tint"], room=g["room"], gobo=g["gobo"])
         return im * light(amb, (540 - dir * lerp(420, -300, q), dir * 18, wide, inten))
     return f
 
@@ -738,7 +786,7 @@ def push(a, b, p, axis):
 
 
 # --- the three edits: (start, shot, transition into it) ---------------------------------------------------
-closing = lambda t: .85 * ss(prog(t, 29.2, .8))
+closing = lambda t: .85 * ss(prog(t, END - .8, .8))
 
 
 def named(t0):
@@ -906,18 +954,28 @@ def editorial():
 
 # --- one frame ------------------------------------------------------------------------------------------
 def scene(t):
+    a = S["film"].get("pulse", 0) or S["film"].get("glow", 0)
+    if not a:
+        return edit(t)
+    e = float(np.interp(t, S["beat"][0], S["beat"][1]))         # the track itself moves the camera and the light a little
+    k = 1 + S["film"].get("pulse", 0) * e
+    im = edit(t) * (1 + S["film"].get("glow", 0) * e)
+    return cv2.warpAffine(im.astype(np.float32), np.float32([[k, 0, 540 * (1 - k)], [0, k, 960 * (1 - k)]]), (W, H), flags=cv2.INTER_LINEAR) if k > 1.0005 else im
+
+
+def edit(t):
     segs = S["segs"]
     i = max(j for j, s in enumerate(segs) if s[0] <= t)
     t0, f, tr = segs[i]
     im = f(t, t - t0)
     if tr and t < t0 + tr[1]:
         p, old = (t - t0) / tr[1], segs[i - 1][1](t, t - segs[i - 1][0])
-        im = iris(old, im, p, *tr[2]) if tr[0] == "iris" else slit(old, im, p) if tr[0] == "slit" else push(old, im, p, tr[2]) if tr[0] == "push" else old * (1 - ss(p)) + im * ss(p)
-    return im * (1 - ss(prog(t, 29.55, .45)))
+        im = tr[2](old, im, p) if len(tr) > 2 and callable(tr[2]) else iris(old, im, p, *tr[2]) if tr[0] == "iris" else slit(old, im, p) if tr[0] == "slit" else push(old, im, p, tr[2]) if tr[0] == "push" else old * (1 - ss(p)) + im * ss(p)
+    return im * (1 - ss(prog(t, END - .45, .45)))
 
 
-def look(im):
-    """editorial: monochrome, with only the accent colour kept"""
+def mono(im):
+    """monochrome, with only the accent colour kept"""
     l = im.mean(2, keepdims=True)
     if S["accent"] is None:
         return l + (im - l) * .12
@@ -941,7 +999,8 @@ def grain():
     return cv2.GaussianBlur(np.random.default_rng(3).standard_normal((H + 240, W + 240), np.float32), (0, 0), .7) * .034
 
 
-def grade(im, n):
+def grade(im, n, tone=TONE, vig=None, coarse=1, hue=None, shade=None):
+    """texture, bloom, film curve, vignette, grain. A look hands in its own curve, vignette, amount of grain and colour of the shadows"""
     im = im.astype(np.float32)
     s = cv2.resize(im, (qw, qh), interpolation=cv2.INTER_AREA)
     low = cv2.resize(cv2.GaussianBlur(s, (0, 0), 1.6), (W, H))
@@ -949,19 +1008,27 @@ def grade(im, n):
     im = cv2.multiply(im, np.clip(k, .75, 1.35, out=k) * .4 + .6)       # texture
     h = np.clip(s - .5, 0, 2) * .6
     im = cv2.add(im, cv2.resize(cv2.GaussianBlur(h, (0, 0), 9) * np.array([.35, .45, .62], np.float32) + cv2.GaussianBlur(h, (0, 0), 34) * np.array([.22, .24, .26], np.float32), (W, H)))
-    im = TONE[cv2.multiply(im, VIG3, scale=1.15 * 65535 / 4, dtype=cv2.CV_16U)]
+    im = tone[cv2.multiply(im, VIG3 if vig is None else vig, scale=1.15 * 65535 / 4, dtype=cv2.CV_16U)]
     l = cv2.transform(im, np.full((1, 3), 1 / 3, np.float32))
     y, x = np.random.default_rng(n).integers(0, 240, 2)
     d = 1 - l
-    a = cv2.multiply(grain()[y:y + H, x:x + W], .35 + 2 * l * d) - .12 * l
+    a = cv2.multiply(grain()[y:y + H, x:x + W], (.35 + 2 * l * d) * coarse) - .12 * l
     d = d * d * d
     im = cv2.multiply(im, (1.12, 1.12, 1.12, 0)) + cv2.merge([a + .012 * d, a + .006 * d, a - .004 * d])
-    return cv2.convertScaleAbs(cv2.max(im, 0.), alpha=255)
+    if hue:
+        im = im * np.array(hue, np.float32)
+    if shade:
+        im = im + d[..., None] * np.array(shade, np.float32) * 2.2
+    return cv2.convertScaleAbs(cv2.max(im.astype(np.float32), 0.), alpha=255)
 
 
 def render(t, sub):
     im = sum(scene(min(t + j / sub * .5 / FPS, END - 1e-3)) for j in range(sub)) / sub
-    return grade(look(im) if S["spec"]["model"] == "editorial" else im, int(t * FPS))
+    lk = S["film"].get("look")
+    if lk and lk != "mono":
+        import cuts
+        return cuts.graded(im, int(t * FPS), lk)
+    return grade(mono(im) if lk else im, int(t * FPS))
 
 
 def job(a):
@@ -972,9 +1039,12 @@ def job(a):
     return cv2.imencode(".jpg", im, [1, 95])[1].tobytes()
 
 
-def setup(path, model):
-    sp, clips = read_spec(path, model)
+def setup(path, model, length=None, seed=None):
+    global END
+    sp, clips = read_spec(path, model, length, seed)
     S["spec"] = sp
+    S["film"] = FIXED.get(sp["model"], {})
+    END = 30.0
     load_clips(sp, clips)
     S["prod"] = [c for c in clips if c["role"] == "product"]
     S["tex"] = [c for c in clips if c["role"] == "texture"]
@@ -998,7 +1068,20 @@ def setup(path, model):
         v -= v.mean()
         S["accent"] = v / np.linalg.norm(v) if np.linalg.norm(v) > .01 else None
     S["cues"] = []
-    S["segs"] = {"calm": calm, "rhythm": rhythm, "editorial": editorial}[sp["model"]]()
+    cut = sp.get("cut")
+    if not cut and sp.get("style"):
+        import director
+        cut = director.plan(sp, sp["style"], tracks(), len(S["prod"]), len(S["tex"]), air is not None, bool(S["matted"]))
+    if not cut:
+        S["segs"] = {"calm": calm, "rhythm": rhythm, "editorial": editorial}[sp["model"]]()
+        return
+    import cuts
+    S["cut"] = cut
+    S["film"], END = cuts.head(cut)
+    if S["film"]["pulse"] or S["film"]["glow"]:
+        x, lift, _ = score(sp)
+        S["beat"] = listen(x, lift - S["film"]["at"])
+    S["segs"] = cuts.build(cut)
 
 
 # --- sound ----------------------------------------------------------------------------------------------
@@ -1016,46 +1099,77 @@ def find_lift(x, at):
 
 
 # kind: (sound, level against the music's own peaks)
-SOUND = {"iris": ("whoosh-deep", .22), "slit": ("whoosh-air", .20), "push": ("swish-short", .20), "land": ("thump-sub-kick", .30), "cut": ("thump-sub-kick", .20), "hit": ("boom-reverb-kick", .34)}
+SOUND = {"iris": ("whoosh-deep", .22), "slit": ("whoosh-air", .20), "push": ("swish-short", .20), "air": ("whoosh-air", .12), "dive": ("whoosh-fast", .16), "land": ("thump-sub-kick", .30), "cut": ("thump-sub-kick", .20), "hit": ("boom-reverb-kick", .34)}
+
+
+def listen(x, start):
+    """how hard the track pushes at each moment of the film, 0 to 1: its low notes and strokes, quick to rise and slow to fall"""
+    m = x.mean(1)
+    lo = sosfilt(butter(2, 160, "low", fs=SR, output="sos"), m)
+    hop = SR // 60
+    n = len(m) // hop
+    f = lambda v: np.sqrt((v[:n * hop].reshape(n, hop) ** 2).mean(1))
+    e = np.maximum(0, np.diff(np.log(f(lo) + 1e-3), prepend=-6.9)) + .6 * np.maximum(0, np.diff(np.log(f(m) + 1e-3), prepend=-6.9))
+    out, v = np.zeros(n), 0.
+    for i, a in enumerate(np.clip(e / (np.percentile(e, 98) + 1e-9), 0, 1)):
+        v = max(a, v * .90)
+        out[i] = v
+    out = np.convolve(out, np.hanning(7) / np.hanning(7).sum(), "same")
+    return np.arange(n) / 60 - start, out
 
 
 def cues():
     """(film time, kind) read from the edit itself, so sound and picture cannot drift apart"""
-    m, out = MODELS[S["spec"]["model"]], list(S["cues"])
+    m, out = S["film"], list(S["cues"])
     for t, _, tr in S["segs"]:
         if tr and tr[0] in SOUND:
             out.append((t + tr[1] * .35, tr[0]))
-        elif S["spec"]["model"] == "rhythm" and t > m["at"] + .1 and all(abs(t - x) > .3 for x, _ in S["cues"]):
+        elif m.get("ticks") and t > m["at"] + .1 and all(abs(t - x) > .3 for x, _ in S["cues"]):
             out.append((t, "cut"))
     return sorted(out + [(m["at"], "hit"), (m["name"], "hit")])
 
 
-def mix(sp, out):
-    """the music laid so its lift lands on the film's, a low hit and a swell under the lift and the name, a long ring-out"""
-    m = MODELS[sp["model"]]
-    mu = sp.get("music", "auto")
-    if mu == "auto":
-        b = json.load(open(os.path.join(BANK, "music.json"), encoding="utf-8"))[sp["model"]]
-        path, lift, credit = os.path.join(BANK, b["file"]), b["lift"], b["credit"]
-    else:
-        path, lift, credit = os.path.join(sp["root"], mu["src"]), mu.get("lift"), mu.get("credit", "")
+def decode(path):
     r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
     x = np.frombuffer(r.stdout, np.float32).reshape(-1, 2).astype(float)
-    if not len(x):
-        die(f"cannot read the music {path}")
+    return x if len(x) else die(f"cannot read the music {path}")
+
+
+def score(sp):
+    """the film's track: samples, the second it opens up, the caption credit"""
+    m, mu = S["film"], sp.get("music", "auto")
+    if isinstance(mu, str):
+        b = {x["id"]: x for x in tracks()}.get(m["music"] if mu == "auto" else mu) or die(f'no track "{mu}": film.py list music shows them')
+        return decode(os.path.join(BANK, "music", b["file"])), b["lift"], f'Music: "{b["title"]}" by Scott Buckley (www.scottbuckley.com.au), CC BY 4.0'
+    x, lift = decode(os.path.join(sp["root"], mu["src"])), mu.get("lift")
     if lift is None:
         lift = find_lift(x, m["at"])
-        print(f"music: lift found at {lift:.0f} s; set music.lift if you hear it elsewhere")
+        import multiprocessing as mp
+        if mp.current_process().name == "MainProcess":
+            print(f"music: lift found at {lift:.0f} s; set music.lift if you hear it elsewhere")
+    return x, lift, mu.get("credit", "")
+
+
+def mix(sp, out):
+    """the music laid so its lift lands on the film's, a low hit and a swell under the lift and the name, a long ring-out"""
+    m = S["film"]
+    x, lift, credit = score(sp)
     N = int(END * SR)
     T = np.arange(N) / SR
     i = int(round((lift - m["at"]) * SR))
+    if len(x) / SR - lift < END - m["at"] - 1:
+        print(f"WARN  the music ends {END - m['at'] - len(x) / SR + lift:.0f} s before the film: choose a longer track")
+    if i < -SR:
+        print(f"WARN  the music starts {-i / SR:.0f} s into the film: move the lift earlier or choose a track with a longer lead")
+    if i > 0:       # entering in the middle of a phrase: fade in
+        x = x * np.clip((np.arange(len(x)) - i) / (.8 * SR), 0, 1)[:, None] if m.get("fade_in") else x
     x = np.pad(x, ((max(0, -i), N), (0, 0)))[max(0, i):][:N]
     flt = lambda a, f, k: sosfilt(butter(2, f, k, fs=SR, output="sos"), a, axis=0)
     ht = np.arange(3 * SR) / SR
     hall = np.random.default_rng(1).standard_normal((3 * SR, 2)) * (np.exp(-ht * 2.3) * np.clip(ht / .012, 0, 1))[:, None]
     hall = flt(flt(hall, 180, "high"), 6500, "low")
     hall /= np.sqrt((hall ** 2).sum(0))
-    x = x * ((1 - np.clip((T - m["fade"]) / (29.5 - m["fade"]), 0, 1)) ** 2)[:, None]
+    x = x * ((1 - np.clip((T - m["fade"]) / (END - .5 - m["fade"]), 0, 1)) ** 2)[:, None]
     bus, top = x.copy(), np.percentile(np.abs(x[int(m["at"] * SR):int((m["at"] + 4) * SR)]), 99.9)
 
     def add(a, t, g):
@@ -1091,7 +1205,7 @@ def mix(sp, out):
     add(sub(72, 40, 1.6), m["at"], .22)
     add(swell(m["name"] + .02, 1.0), m["name"] - 1.0, .12)
     add(sub(80, 38, 2.2), m["name"], .30)
-    bus = flt(bus, 28, "high") * (np.clip(T / .25, 0, 1) * (1 - np.clip((T - 29.3) / .3, 0, 1)))[:, None]
+    bus = flt(bus, 28, "high") * (np.clip(T / .25, 0, 1) * (1 - np.clip((T - (END - .7)) / .3, 0, 1)))[:, None]
     bus *= .7 / np.abs(bus).max()
     tmp = out + ".raw.wav"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-c:a", "pcm_s24le", tmp], input=bus.astype(np.float32).tobytes(), check=True)
@@ -1174,9 +1288,9 @@ def prep(sp, clips):
         print("warning: no outline: type goes in front of the product, and the held-product scene becomes plain cuts")
 
 
-def pool(path, model, n):
+def pool(n, *brief):
     import multiprocessing as mp
-    return mp.Pool(n, initializer=setup, initargs=(path, model))
+    return mp.Pool(n, initializer=setup, initargs=brief)
 
 
 def sheet(ims, cols=8):
@@ -1186,19 +1300,19 @@ def sheet(ims, cols=8):
 
 def shot_times(segs):
     e = [s[0] for s in segs] + [END]
-    return [round(min(a + (b - a) * .62, 29.0), 2) for a, b in zip(e, e[1:])] + [28.6]
+    return [round(min(a + (b - a) * .62, END - 1), 2) for a, b in zip(e, e[1:])] + [END - 1.4]
 
 
 def check(f):
     """what a machine can see: length, black frames, loudness"""
     e = subprocess.run(["ffmpeg", "-hide_banner", "-i", f, "-vf", "blackdetect=d=0.1:pix_th=0.06", "-an", "-f", "null", "-"], capture_output=True, text=True, errors="replace").stderr
     black = [float(x) for x in re.findall(r"black_start:([\d.]+)", e)]
-    black = [x for x in black if .4 < x < 29.3]
+    black = [x for x in black if .4 < x < END - .7]
     print(("FAIL  black picture at " + ", ".join(map(str, black))) if black else "PASS  no black frames inside the film")
     r = subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-vf", "fps=1,scale=36:64", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
     y = np.frombuffer(r, np.uint8).reshape(-1, 64 * 36).mean(1)
-    a = int(MODELS[S["spec"]["model"]]["at"]) + 1
-    low = [str(k) for k in range(a, min(28, len(y))) if y[k] < min(50, .5 * np.median(y[a:28]))]
+    a, z = int(S["film"]["at"]) + 1, min(int(END) - 2, len(y))
+    low = [str(k) for k in range(a, z) if y[k] < min(50, .5 * np.median(y[a:z]))]
     if low:
         print("WARN  much darker than the rest after the lift, at second " + ", ".join(low) + ": raise `exposure` on that clip")
     l = loudness(f)
@@ -1208,24 +1322,32 @@ def check(f):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["prep", "stills", "draft", "final"])
-    ap.add_argument("spec")
-    ap.add_argument("times", nargs="*", type=float)
-    ap.add_argument("--model", choices=list(MODELS))
+    ap.add_argument("cmd", choices=["prep", "list", "show", "plan", "stills", "draft", "final"])
+    ap.add_argument("spec", nargs="?")
+    ap.add_argument("more", nargs="*")
+    ap.add_argument("--model")
+    ap.add_argument("--length", type=float)
+    ap.add_argument("--seed", type=int)
     ap.add_argument("--workers", type=int, default=0)
     ap.add_argument("--out")
     a = ap.parse_args()
+    if a.cmd == "list":
+        import cuts
+        return cuts.catalogue(a.spec)
+    if not a.spec:
+        ap.error("which film.json?")
     for x in ("ffmpeg", "ffprobe"):
         if not shutil.which(x):
             die(f"{x} is not installed")
-    sp, clips = read_spec(a.spec, a.model)
+    brief = (a.spec, a.model, a.length, a.seed)
+    sp, clips = read_spec(*brief)
     if a.cmd == "prep":
         return prep(sp, clips)
     if any(not c.get("box") for c in clips if c["role"] == "product"):
         die("a product clip has no box: run prep first")
     if missing_glyphs(sp):
         die("the font misses some letters of the copy: run prep")
-    setup(a.spec, a.model)          # cuts the clips once, before the workers start
+    setup(*brief)          # cuts the clips once, before the workers start
     try:
         mem = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
     except (AttributeError, ValueError, OSError):
@@ -1234,10 +1356,16 @@ def main():
     slug = re.sub(r"[^a-z0-9]+", "-", sp["brand"].lower()).strip("-") or "film"
     base = os.path.join(sp["root"], f"{slug}-{sp['model']}")
     dec = lambda b: cv2.imdecode(np.frombuffer(b, np.uint8), 1)
+    if a.cmd == "plan":
+        import cuts
+        return cuts.written(a.out or os.path.join(sp["root"], "cut.json"))
+    if a.cmd == "show":
+        import cuts
+        return cuts.show(a.more[0] if a.more else "lights", brief, n, a.out)
     if a.cmd == "stills":
-        ts = a.times or shot_times(S["segs"])
-        with pool(a.spec, a.model, n) as P:
-            ims = [dec(x) for x in P.map(job, [(min(t, 29.9), 1, (270, 480)) for t in ts])]
+        ts = [float(x) for x in a.more] or shot_times(S["segs"])
+        with pool(n, *brief) as P:
+            ims = [dec(x) for x in P.map(job, [(min(t, END - .1), 1, (270, 480)) for t in ts])]
         out = a.out or base + "-stills.jpg"
         cv2.imwrite(out, sheet(ims))
         print("times:", " ".join(map(str, ts)))
@@ -1251,7 +1379,7 @@ def main():
                            "veryfast" if a.cmd == "draft" else "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "224k", "-shortest", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
     import time
     t0 = time.time()
-    with pool(a.spec, a.model, n) as P:
+    with pool(n, *brief) as P:
         for i, x in enumerate(P.imap(job, [(k / fps, sub, size) for k in range(total)], 2)):
             ff.stdin.write(x)
             if i % (total // 10) == total // 10 - 1:
@@ -1267,4 +1395,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import film         # run the importable copy, so that cuts.py and the workers share its state
+    film.main()
