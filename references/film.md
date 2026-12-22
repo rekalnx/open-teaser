@@ -34,7 +34,7 @@ Every film holds back, then opens. This is what separates a brand film from a sl
 ## What to collect
 
 - **Product, 1-6 clips or photos.** Three to five angles make a good film. With one, the engine fills in with close details, and the film looks thinner: say so. The first clip is the lead: it opens, returns, and carries the name at the end, so it should show the whole product with air above it.
-- **Textures, 0-3 clips (up to 5 in a planned film).** What the product is made of, smells of, or is used on: stone, wood, skin, fabric, water. **Texture 1 belongs to word 1, texture 2 to word 2, texture 3 to word 3**, so pick the words and the pictures together. No other product may be visible in them.
+- **Textures, 0-3 clips (up to 5 in a planned film).** Everything that is not a portrait of the product goes here, people using it included. A plan may leave some out: put them in yourself. What the product is made of, smells of, or is used on: stone, wood, skin, fabric, water. **Texture 1 belongs to word 1, texture 2 to word 2, texture 3 to word 3**, so pick the words and the pictures together. No other product may be visible in them.
 - **Air, 0-1 clip.** Smoke, mist, light on a wall, water.
 - Portrait clips at 1080 wide or more, at least 4 s, locked-off or slow. Landscape works; it is enlarged about 1.8x.
 - Missing material: free stock footage (Pexels, Pixabay) is fine for textures and air. Ask before downloading. Never pass off another company's product as the person's.
@@ -83,7 +83,7 @@ Put it beside the clips; paths are relative to it.
 6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness). Both must say PASS. A WARN about a dark second after the lift names the second: raise `exposure` on the clip that plays there.
 7. Deliver the file with the caption credit it prints. All bundled tracks are CC BY: **the credit is required**. Up to 70 s the file stays under 50 MB, the most a Telegram bot may send; a longer film needs a link or a smaller copy.
 
-`--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1, and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number, `--workers 2` lowers it. `scripts/qa.py` is for the composer's films, not for these.
+`--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1 (with 3 workers about 5), and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number, `--workers 2` lowers it. `scripts/qa.py` is for the composer's films, not for these.
 
 ## What keeps it good
 

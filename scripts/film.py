@@ -679,7 +679,7 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
     return f
 
 
-def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, rate=.9, ease=None):
+def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, rate=.9, ease=None, ts=0.):
     """material i in close-up; without that clip, a macro of the product stands in"""
     c = S["tex"][i] if i < len(S["tex"]) else None
     if c is None:
@@ -693,7 +693,7 @@ def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, ra
         p = ease(u) if ease else ss(cl(u / dur)) if k is None else 1 - np.exp(-k * u)
         q = ss(cl(u / dur))
         M = place(c, cover * lerp(z0, z1, p), ax, ay, 540 + dir * 40 * (.5 - q), 960)
-        im = warp(frame(c, u * rate), M)
+        im = warp(frame(c, ts + u * rate), M)
         if c.get("cool"):
             l = im.mean(2, keepdims=True)
             im = (l + (im - l) * .5) * np.array([1.10, 1.03, .93], np.float32)
@@ -1251,6 +1251,16 @@ def prep(sp, clips):
         if c.get("box"):
             a = [int(v / 100 * (w if i % 2 == 0 else 720)) for i, v in enumerate(c["box"])]
             cv2.rectangle(im, (a[0], a[1]), (a[2], a[3]), (0, 255, 0), 2)
+        if c["n"] > 1:              # what happens in the clip: four moments, in seconds as `from` counts them in a shot
+            row = []
+            for i in range(4):
+                k = round(i * (c["n"] - 1) / 3)
+                q = cv2.resize(raw(c["dir"], 1 + k), (w * (i + 1) // 4 - w * i // 4, 180))
+                cv2.putText(q, f"{k / SFPS:.1f}s", (3, 13), 0, .4, (0, 255, 255), 1, cv2.LINE_AA)
+                row.append(q)
+            im = np.vstack([im, np.hstack(row)])
+        else:
+            im = np.vstack([im, np.zeros((180, w, 3), np.uint8)])
         head = np.zeros((26, w, 3), np.uint8)
         cv2.putText(head, c["id"], (6, 18), 0, .5, (255, 255, 255), 1, cv2.LINE_AA)
         tiles.append(np.vstack([head, im, np.zeros((0, w, 3), np.uint8)]))

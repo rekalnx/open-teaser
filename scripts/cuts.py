@@ -393,7 +393,7 @@ def material(s, dur, t0):
     z = s.get("zoom", [1.05, 1.2])
     lit = LIGHTS[s["light"]][0](side(s)) if "light" in s else None
     lv = {} if s.get("level", "full") == "full" else F.LOW
-    f = F.tex(int(s.get("clip", 0)), z[0], z[1], dur, dir=side(s), lit=lit, rate={"slow": .5, "fast": 1.8}.get(s.get("speed"), .9), ease=MOVES[s.get("move", "drift")][0](dur), **lv)
+    f = F.tex(int(s.get("clip", 0)), z[0], z[1], dur, dir=side(s), lit=lit, rate={"slow": .5, "fast": 1.8}.get(s.get("speed"), .9), ease=MOVES[s.get("move", "drift")][0](dur), ts=float(s.get("from", 0)), **lv)
     return over(f, s, dur, t0)
 
 
@@ -610,11 +610,11 @@ def inset(s, dur, t0):
     return over(f, s, dur, t0)
 
 
-_any = {"shot", "t", "in", "in_time", "type", "focus", "turn", "hit", "note"}
+_any = {"shot", "t", "center", "in", "in_time", "type", "focus", "turn", "hit", "note"}
 _prod = {"clip", "size", "at", "y", "slide", "from", "speed", "sway", "dust", "light", "side", "move", "land"}
 SHOTS = {
     "product": (product, "the product in its own set", _prod),
-    "material": (material, "a texture clip in close-up; without that clip, a macro of the product", {"clip", "zoom", "light", "side", "level", "speed", "move"}),
+    "material": (material, "a texture clip in close-up; without that clip, a macro of the product", {"clip", "zoom", "light", "side", "level", "speed", "move", "from"}),
     "air": (air, "smoke, mist, water: a breath", set()),
     "stage": (stage, "the product cut out on a coloured ground (needs an outline and no `stand`; else a plain product shot)", _prod | {"ground"}),
     "worlds": (worlds, "the product holds still, the world behind it changes", {"clip", "size", "parts"}),
@@ -846,6 +846,17 @@ def proof(cut):
             bad(i, "size is [from, to], the product's height on screen in px, 150 to 2600")
         if isinstance(s.get("clip"), str) and s["clip"] not in ("near", "wide", "lead"):
             bad(i, 'clip is a number from 0, or "near", "wide", "lead"')
+        n = len(F.S["spec"].get("product", []))
+        if isinstance(s.get("clip"), int) and k in ("product", "stage", "worlds") and n and not 0 <= s["clip"] < n:
+            bad(i, f'there is no product clip {s["clip"]}; they are numbered 0 to {n - 1}')
+        if k == "material" and not (isinstance(s.get("clip", 0), int) and 0 <= s.get("clip", 0) < 5):
+            bad(i, "a texture clip is a number from 0 to 4")
+        if s.get("level", "full") not in ("full", "low"):
+            bad(i, 'level is "full", or "low" for before the lift')
+        if "from" in s and not (isinstance(s["from"], (int, float)) and s["from"] >= 0):
+            bad(i, "from is a second inside the clip, 0 or more")
+        if "center" in s and not (s.get("in") == "iris" and isinstance(s["center"], list) and len(s["center"]) == 2 and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in s["center"])):
+            bad(i, 'center is where an "iris" opens: [x, y] from 0 to 1 of the screen')
         for p in ([s["at"]] if isinstance(s.get("at"), str) else s.get("at", [])):
             if isinstance(p, str):
                 known(i, "at", p, POINTS)
@@ -874,9 +885,12 @@ def build(cut):
         if s.get("focus"):          # seconds in which the shot comes sharp
             f = (lambda f, k: lambda t, u: soft(f(t, u), 40 * (1 - ss(cl(u / k)))))(f, float(s["focus"]))
         n, tr = s.get("in", "cut"), None
+        fn = CUTS[n][0]
+        if "center" in s:
+            fn = lambda a, b, p, d, x=s["center"][0] * W, y=s["center"][1] * H: F.iris(a, b, p, x, y)
         if n != "cut" and i:
             before = t0 - float(sh[i - 1]["t"])
-            tr = (HEARD.get(n, "mix"), min(float(s.get("in_time", CUTS[n][1])), dur * .8, before), functools.partial(lambda g, d, a, b, p: g(a, b, p, d), CUTS[n][0], side(s)))
+            tr = (HEARD.get(n, "mix"), min(float(s.get("in_time", CUTS[n][1])), dur * .8, before), functools.partial(lambda g, d, a, b, p: g(a, b, p, d), fn, side(s)))
         if s.get("hit"):
             S["cues"].append((t0, "land"))
         segs.append((t0, f, tr))

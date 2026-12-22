@@ -65,6 +65,7 @@ with tempfile.TemporaryDirectory() as d:
         for length in (6, 15, 30, 47, 60, 180):
             for seed in (1, 2):
                 for pack in ((6, 3, True, True), (1, 0, False, False)):
+                    film.S["spec"] = {**sp0, "product": sp0["product"][:1] * pack[0]}
                     cut = director.plan({**sp0, "length": length, "seed": seed, "style": st}, st, film.tracks(), *pack)
                     cuts.proof(cut)
                     assert 1.5 <= length - cut["name"] <= 3.6, f"{name} {length} s: the name stands too long"

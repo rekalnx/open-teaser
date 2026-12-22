@@ -48,7 +48,8 @@ A shot that serves none of the three goes out, however good it looks.
 | Top level | Meaning |
 |---|---|
 | `length`, `lift`, `name` | seconds. A shot must start at the lift; the name stays at least 1.5 s |
-| `music` | a track from `list music`; the engine lays its lift on yours |
+| `music` | a track from `list music`; the engine lays its lift on yours. A `music` other than `"auto"` in `film.json` wins over this one |
+| `beat` | seconds per beat of that track, for your own arithmetic; the engine does not read it. `list music` gives the bpm: 60 / bpm |
 | `look` | the grade of the whole film |
 | `pulse`, `glow` | how much the camera and the light breathe with the track's low notes. 0 is off, 0.02 and 0.09 are a lot |
 | `ticks` | light touches of sound on the cuts |
@@ -57,15 +58,31 @@ A shot that serves none of the three goes out, however good it looks.
 |---|---|
 | `t` | second it starts; it lasts until the next one |
 | `shot` | what kind; `list shots` says what each takes |
-| `clip` | a number from 0, or `"lead"`, `"near"`, `"wide"` |
-| `size` | height of the product on screen in px, from and to. 1500 is a macro, 1000 close, 650 the whole, 480 far |
-| `at` | the point of the product in the middle of the screen, one or two to travel between (`list points`, or `[x, y]` from 0 to 1) |
+| `clip` | product shots: a number from 0, or `"lead"`, `"near"`, `"wide"`. `material`: the number of a texture; a number past your last texture gives a macro of the product |
+| `from` | second inside the clip where the shot starts (0 to 8); `prep.jpg` shows four moments of every clip. Use it to take two different shots from one clip |
+| `size` | product shots: height of the product on screen in px, from and to, 150 to 2600. 1500 is a macro, 1000 close, 650 the whole, 480 far |
+| `zoom` | `material`: enlargement from and to; 1 fills the frame |
+| `level` | `material`: `"low"` before the lift, `"full"` (normal) after it |
+| `y` | px from the top (of 1920) where the `at` point sits; about 1000 is the middle, more leaves room for a word above |
+| `at` | the point of the product in the middle of the screen, one or two to travel between (`list points`, or `[x, y]` from 0 to 1 inside its box). The box is read once: if the product travels through the clip, choose `from` near the moment you framed |
 | `light`, `side` | `list lights`; the side it comes from |
 | `move`, `speed`, `slide`, `sway` | camera curve, clip speed, px of sideways travel, px of hand-held drift |
-| `in`, `in_time` | how it arrives (`list cuts`), and in how many seconds |
+| `in`, `in_time`, `center` | how it arrives (`list cuts`), and in how many seconds; for `iris` the point it opens from, `[x, y]` from 0 to 1 of the screen |
+| `land`, `dust` | for `pull`: seconds until the camera stands; specks in the light, 0 to 1 |
 | `focus`, `turn`, `hit` | seconds to come sharp; `[from, to]` degrees of roll; a low sound on its first frame |
 | `parts`, `base`, `picture`, `fill` | shots inside shots, for `worlds`, `split`, `grid`, `reel`, `panels`, `inset`, `page`, `card` |
 | `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `label`. `"y": "auto"` finds the calmest band of the picture; `"place": "behind"` stands the word on the product's top edge |
+
+In `type`, `x` is the middle of the word and `y` its base line, in px on 1080 x 1920; `in` and `out` are seconds from the start of the shot, `"out": "cut"` keeps the word to the end. Words are light on pictures and dark on light grounds; for a word in colour use a `card` or `stage` with `"ground": "accent"`.
+
+Shots inside shots are written like any other, without `t`:
+
+```
+{"t": 20, "shot": "grid", "parts": [{"shot": "material", "clip": 0}, {"clip": 0, "size": [1000, 1080], "light": "dusk"},
+                                    {"clip": 1, "size": [1200, 1120], "light": "dusk"}, {"shot": "material", "clip": 1, "from": 3}]}
+```
+
+The film closes with a fade over its last 0.8 s; a dark last frame is meant.
 
 Text comes from the brief: `$brand $word $line $date $kind $note1 $label1`. Other words may be typed in, if the person approved them.
 
@@ -112,7 +129,7 @@ At most three kinds in one film, and never two visible joins in a row.
 
 ## Words
 
-- One word on screen at a time, up to three words in it. Reading time: 0.4 s plus 0.25 s a word, at least 0.9 s (an estimate from practice, not measured).
+- One word on screen at a time, up to three words in it (`$line` is longer: set it as the `label` above the name). Reading time: 0.4 s plus 0.25 s a word, at least 0.9 s (an estimate from practice, not measured).
 - Words live in the picture: behind the product, on its edge, in the calmest band. A caption in the middle of everything is a slide.
 - One entrance for all the words of a film, another one only for the name.
 - `ghost`, `side`, `count` and `line` are second voices; use one of them, small or once.
@@ -153,13 +170,15 @@ Then break one thing on purpose: a watch in `street`, sneakers in `atelier`. The
 
 ## Look before you render
 
-On the `stills` sheet:
+On the `stills` sheet (seconds after the file name pick the frames; `--out other.jpg` keeps the earlier sheet):
 
 1. Cover the first row. Is the lift obvious?
 2. Any two neighbours alike? Change size, light or side.
 3. Any frame without product, material or word? Out.
-4. Is every word readable at the size of a phone in the hand?
-5. Would you know which brand this is with the name covered? If not, one light, colour or move must come back more often.
+4. Is the product, or the light on it, there in the first second? A film that starts on almost nothing is scrolled away.
+5. The whole product: how often, and is the size ever the same twice? Three times is plenty before the name.
+6. Is every word readable at the size of a phone in the hand?
+7. Would you know which brand this is with the name covered? If not, one light, colour or move must come back more often.
 
 Then the `draft`, with sound, twice: once for the picture, once with eyes closed (or ask the person to listen). Where the eye wanders the shot is too long; where it cannot follow, the burst needs a hold behind it.
 
