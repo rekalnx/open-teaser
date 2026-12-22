@@ -1351,8 +1351,8 @@ def render(t, sub):
     im = sum(scene(min(t + j / sub * .5 / FPS, END - 1e-3)) for j in range(sub)) / sub
     lk = S["film"].get("look")
     if lk and lk != "mono":
-        import cuts
-        return cuts.graded(im, int(t * FPS), lk)
+        import looks
+        return looks.graded(im, int(t * FPS), lk)
     return grade(mono(im) if lk else im, int(t * FPS))
 
 

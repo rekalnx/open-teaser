@@ -1,112 +1,22 @@
 """The free cut: a shot list (cut.json) becomes a film of any length.
 
-Every name a cut may use stands in a table here: LIGHTS, MOVES, SPEEDS, SHOTS, CUTS, TYPE, LOOKS, GROUNDS. A name that is not in
-its table stops with a sentence. `film.py list` prints the tables, `film.py show` draws them on your own product, and
-references/cuts.md explains how to write a cut.
+Every name a cut may use stands in a table: MOVES, SPEEDS and SHOTS here, LIGHTS in lights.py, CUTS in joins.py, TYPE in lettering.py,
+LOOKS and GROUNDS in looks.py. A name that is not in its table stops with a sentence. `film.py list` prints the tables, `film.py show`
+draws them on your own product, and references/cuts.md explains how to write a cut.
 """
 import functools
 import re
 
 import cv2
 import numpy as np
-from scipy.ndimage import gaussian_filter
 
 import director
 import film as F
-from film import H, S, W, XF, XX, YF, YY, cl, eio, eo, lerp, orbit, prog, qh, qw, rig, ss
-
-bgr = lambda *v: np.array(v, np.float32)
-
-
-def linear(hexa):
-    return np.array([int(hexa[i:i + 2], 16) / 255 for i in (5, 3, 1)], np.float32) ** 2.2
-
-
-def gel(turn=False):
-    """the accent colour as light, never fully saturated so the product keeps its own colour; turn: the colour across from it"""
-    v = linear(S["spec"].get("accent") or "#3F9FB5")
-    v = v / max(float(v.max()), .05)
-    if turn:
-        v = v.max() + v.min() - v
-        v = v / max(float(v.max()), .05)
-    return (v * .8 + .2) * 1.25
-
-
-# --- patterns the light falls through -------------------------------------------------------------------
-@functools.lru_cache(8)
-def field(seed, scale):
-    n = gaussian_filter(np.random.default_rng(seed).standard_normal((qh * 2, qw * 2)), scale, mode="wrap").astype(np.float32)
-    return n / n.std()
-
-
-def drift(seed, scale, dx, dy):
-    """a piece of that noise, moved by less than a pixel at a time so it never stutters"""
-    M = np.float32([[1, 0, -(qw * .5 + dx % (qw * .4))], [0, 1, -(qh * .5 + dy % (qh * .4))]])
-    return cv2.warpAffine(field(seed, scale), M, (qw, qh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-
-
-def turned(deg):
-    a = np.radians(deg)
-    x, y = XX - 540, YY - 960
-    return x * np.cos(a) + y * np.sin(a), y * np.cos(a) - x * np.sin(a)
-
-
-bar = lambda x, soft: 1 / (1 + np.exp(np.clip(-x / soft, -30, 30)))
-
-
-def slats(d):
-    _, y = turned(-12 * d)
-    return lambda q, u: .06 + .94 * bar(np.cos((y + 60 * q) / 150 * 2 * np.pi) + .15, .20)
-
-
-def panes(d):
-    x, y = turned(-14 * d)
-    y = y + .12 * d * x
-    return lambda q, u: .05 + .95 * bar(np.cos((x + 70 * d * (q - .5)) / 420 * 2 * np.pi) + .80, .07) * bar(np.cos((y + 210) / 600 * 2 * np.pi) + .88, .05)
-
-
-def leaves(d):
-    return lambda q, u: .14 + .92 * bar(drift(5, 24, 11 * u * d + 40, 5 * u) + .75 * drift(9, 9, -8 * u * d + 40, 7 * u) + .15, .50)
-
-
-def ripples(d):
-    ridge = lambda n: np.clip(1.05 - np.abs(n) * .8, 0, 1)
-    return lambda q, u: F.blur(np.float32(.42 + 1.2 * (ridge(drift(11, 17, 12 * u, 20 * u)) * ridge(drift(12, 13, -16 * u + 60, 10 * u))) ** 1.2), 9)
-
-
-def line(d):
-    """a level bar of light travelling down the frame"""
-    return lambda q, u: np.exp(-((YY - lerp(260, 1560, q)) / 95) ** 2)
-
-
-# --- lights: name -> (rig for a side d of 1 or -1, when to use it, what it looks like) ---------------------
-across = lambda d, w, i, ang=15, a=300, b=-170: [lambda q, u: (540 + d * lerp(a, b, q), ang * d, w, i)]
-steady = lambda x, y, r, i: lambda q, u: (x, y, r, i)
-LIGHTS = {
-    "whisper": (lambda d: F.whisper(d), "before", "nearly dark; a lamp creeps along the product's edge"),
-    "glimpse": (lambda d: F.whisper(d, 2.4), "before", "the same, telling more: a dim first view of the whole"),
-    "strip": (lambda d: F.strip(d), "before", "a narrow light slides across a dark room"),
-    "scan": (lambda d: rig(.05, [steady(540, 90, 3000, 1.35)], lamps=[orbit(90 + d * 60, 90 - d * 40, 1.6)], bg=.30, gobo=line(d)), "before", "a level bar of light passes down the product"),
-    "silhouette": (lambda d: rig(.02, pool=lambda q, u: (540 + d * 50, 860, lerp(420, 640, q), lerp(.55, .95, q)), lamps=[orbit(90 + d * 80, 90 + d * 20, 2.2)], bg=1.0, own=.07, hug=9), "before",
-                   "the wall glows, the product stands black in front of it"),
-    "eclipse": (lambda d: rig(.012, pool=lambda q, u: (540, 930, lerp(230, 470, q), 1.5), lamps=[orbit(20, 80, 3.), orbit(160, 100, 3.)], bg=.9, own=.03, room=F.COOL, hug=9), "before", "a ring of light opens behind a black product"),
-    "moon": (lambda d: rig(.05, across(d, 260, .62, 20), lamps=[orbit(90 + d * 60, 90 + d * 10, 1.6)], bg=.5, tint=bgr(1.35, 1.02, .74), room=bgr(1.5, 1.0, .62)), "before", "cold night light through one window"),
-    "candle": (lambda d: rig(.03, pool=lambda q, u: (540 - d * 210, 1080, 560, .92 + .05 * np.sin(7.1 * u) + .04 * np.sin(11.3 * u + 1)), lamps=[orbit(90 + d * 85, 90 + d * 60, 1.4)], bg=.55, tint=bgr(.42, .80, 1.28)), "before",
-               "one warm flame beside the product"),
-    "sweep": (lambda d: rig(.10, [lambda q, u: (540 - d * lerp(600, -240, eo(cl(u / 1.2))), 24 * d, 250, 1.15)], lamps=[orbit(90 + d * 90, 90 - d * 60, 1.2)], bg=.45), "any", "a broad light rushes in like a passing car and stays"),
-    "sun": (lambda d: F.sun(d), "after", "hard window light, the set held darker than the product"),
-    "halo": (lambda d: F.halo(d), "after", "a pool of light on the product, the edges falling away"),
-    "dawn": (lambda d: F.dawn(d), "after", "from outline to full light in about a second: made for the lift"),
-    "blinds": (lambda d: rig(.10, across(d, 620, 1.12, 10, 80, -80), lamps=[orbit(90 - d * 60, 90, .5)], bg=.60, gobo=slats(d)), "after", "late sun through blinds"),
-    "window": (lambda d: rig(.10, across(d, 760, 1.12, 8, 60, -60), lamps=[orbit(90 - d * 60, 90, .5)], bg=.66, gobo=panes(d)), "after", "the shape of a window on the wall"),
-    "leaves": (lambda d: rig(.13, across(d, 900, 1.12, 10, 40, -40), lamps=[orbit(90 - d * 60, 90, .4)], bg=.70, gobo=leaves(d)), "after", "sun through moving leaves"),
-    "water": (lambda d: rig(.14, across(d, 900, .92, 0, 0, 0), lamps=[orbit(90 + d * 60, 90, .5)], bg=.66, tint=bgr(1.10, 1.02, .88), gobo=ripples(d)), "after", "light thrown up from moving water"),
-    "clean": (lambda d: rig(.46, pool=steady(540, 880, 900, .62), bg=.94, tint=bgr(.97, 1., 1.), room=bgr(1.02, 1., .97)), "after", "bright, even studio light"),
-    "dusk": (lambda d: rig(.09, across(d, 330, 1.15, 38, 260, -60), lamps=[orbit(90 - d * 80, 90 - d * 30, 1.)], bg=.55, tint=bgr(.40, .76, 1.30), room=bgr(1.45, .95, .72)), "after", "low orange sun, blue shadows"),
-    "half": (lambda d: rig(.05, [lambda q, u: (540 + d * lerp(620, 520, q), 4 * d, 560, 1.1)], lamps=[orbit(90 + d * 80, 90 + d * 50, 1.1)], bg=.62), "after", "one side lit, one side dark, a hard line between"),
-    "gels": (lambda d: rig(.05, [lambda q, u: (540 - d * lerp(520, 400, q), 10 * d, 420, 1.0, gel()), lambda q, u: (540 + d * lerp(560, 420, q), -12 * d, 330, .85, gel(True))],
-                           lamps=[orbit(90 + d * 80, 90, .8)], bg=.62), "after", "the accent colour from one side, its opposite from the other"),
-}
+from film import H, S, W, XF, YF, cl, eio, eo, lerp, prog, ss
+from joins import CUTS, HEARD, free, soft
+from lettering import MARKS, TYPE, drawn
+from lights import LIGHTS, bar
+from looks import GROUNDS, LOOKS, dark, ground, on
 
 
 # --- camera and footage timing ---------------------------------------------------------------------------
@@ -128,155 +38,6 @@ SPEEDS = {
     "hold": (lambda d: lambda u: 0. * u, "the picture stands still, only light and camera move"),
 }
 POINTS = {"top": (.5, .2), "shoulder": (.4, .3), "corner": (.64, .3), "heart": (.5, .5), "left": (.34, .55), "right": (.66, .55), "low": (.5, .7), "base": (.5, .85)}
-
-# --- grounds: paper and coloured backdrops, linear light, blue green red -----------------------------------
-GROUNDS = {"paper": bgr(.255, .275, .295), "white": bgr(.62, .62, .62), "bone": bgr(.36, .46, .52), "sand": bgr(.20, .32, .42), "stone": bgr(.115, .125, .135), "fog": bgr(.36, .35, .33), "ink": bgr(.014, .013, .013),
-           "night": bgr(.055, .026, .014), "wine": bgr(.018, .008, .055), "moss": bgr(.022, .045, .028), "clay": bgr(.075, .14, .32)}
-
-
-def ground(name):
-    if name == "accent":
-        return linear(S["spec"].get("accent") or "#3F9FB5") * .8 + .01
-    if name == "accent-dark":
-        return linear(S["spec"].get("accent") or "#3F9FB5") * .16 + .006
-    return GROUNDS[name] if name in GROUNDS else linear(name)
-
-
-dark = lambda g: float(np.mean(g)) < .14          # light type on it
-
-
-def on(im, a, g, k=1.):
-    """type printed on a ground: ink on light ones, light on dark ones"""
-    return im * (1 - a[..., None]) + (F.INK * .85 * k if dark(g) else F.INKD) * a[..., None]
-
-
-# --- type: name -> (mask maker, what it does). Each gets text, size, centre x, base line, film time, in, out, label face or not -----
-def _fade(L, a, b, t, i=.3, o=.3):
-    return L * ss(prog(t, a, i)) * (1 - (ss(prog(t, b, o)) if b else 0))
-
-
-def _still(txt, size, x, y, track, small):
-    return F.word(txt, size, x, y, 1e3, 0, None, track, 0, .1, small=small)
-
-
-def t_track(txt, size, x, y, t, a, b, sm):
-    return F.word(txt, size, x, y, t, a, b, lerp(size * .22, 0, eo(cl((t - a) / 2.2))), .03, small=sm)
-
-
-def t_wipe(txt, size, x, y, t, a, b, sm):
-    p = eio(prog(t, a, .9))
-    return _fade(_still(txt, size, x, y, -2, sm), a, b, t, .05) * (1 - bar(XF - lerp(-120, W + 120, p), 34)) if p > 0 else np.zeros((H, W), np.float32)
-
-
-def t_stamp(txt, size, x, y, t, a, b, sm):
-    if t < a:
-        return np.zeros((H, W), np.float32)
-    s = 1 + .07 * np.exp(-(t - a) * 11)
-    return _fade(cv2.warpAffine(_still(txt, size, x, y, -2, sm), np.float32([[s, 0, x * (1 - s)], [0, s, (y - size * .3) * (1 - s)]]), (W, H)), a, b, t, .07)
-
-
-def t_line(txt, size, x, y, t, a, b, sm):
-    L = _still(txt, size, x, y, 2, sm)
-    k = np.ones((3, 3), np.uint8)
-    return _fade(np.clip(cv2.dilate(L, k) - cv2.erode(L, k), 0, 1), a, b, t, .8)
-
-
-def t_type(txt, size, x, y, t, a, b, sm):
-    n = int(cl((t - a) / max(.05, .055 * len(txt))) * len(txt) + 1e-6)
-    full = F.width(txt, size, 0, sm)
-    return _fade(_still(txt[:n], size, x - full / 2 + F.width(txt[:n], size, 0, sm) / 2, y, 0, sm), a, b, t, .01) if n else np.zeros((H, W), np.float32)
-
-
-def t_count(txt, size, x, y, t, a, b, sm):
-    """figures run and lock from left to right"""
-    out = []
-    for i, c in enumerate(txt):
-        out.append(str((int((t - a) * 24) * (i + 3) + i * 5) % 10) if c.isdigit() and t < a + .5 + i * .16 else c)
-    return _fade(_still("".join(out), size, x, y, 2, sm), a, b, t, .2)
-
-
-def t_halves(txt, size, x, y, t, a, b, sm):
-    """the upper half slides in from one side, the lower from the other, and they close"""
-    off = (1 - eo(prog(t, a, .8))) * W * .9
-    L = _still(txt, size, x, y, -2, sm)
-    m = int(y - size * .34)
-    out = np.zeros_like(L)
-    if 0 < m < H:
-        out[:m] = cv2.warpAffine(L[:m], np.float32([[1, 0, off], [0, 1, 0]]), (W, m))
-        out[m:] = cv2.warpAffine(L[m:], np.float32([[1, 0, -off], [0, 1, 0]]), (W, H - m))
-    return _fade(out, a, b, t, .1)
-
-
-def t_side(txt, size, x, y, t, a, b, sm):
-    """set upright along the edge of the frame; x is where it stands, y its middle"""
-    size = F.fits(txt, size, size * .1, 1500, sm)
-    w = int(F.width(txt, size, size * .1, sm)) + 160
-    p = np.zeros((H, W), np.float32)
-    strip_ = np.zeros((int(size * 2), w), np.float32)
-    cx = 80
-    for c in txt:
-        g, gw, bl, pad = F.glyph(c, size, 0, sm)
-        X, Y = int(cx - pad), int(size * 1.4 - bl)
-        y0, x0 = max(0, -Y), max(0, -X)
-        h, ww = min(g.shape[0] - y0, strip_.shape[0] - Y - y0), min(g.shape[1] - x0, w - X - x0)
-        if h > 0 and ww > 0:
-            v = strip_[Y + y0:Y + y0 + h, X + x0:X + x0 + ww]
-            np.maximum(v, g[y0:y0 + h, x0:x0 + ww], out=v)
-        cx += gw + size * .1
-    M = np.float32([[0, 1, x - size * 1.05], [-1, 0, y + w / 2]])
-    return _fade(np.maximum(p, cv2.warpAffine(strip_, M, (W, H))), a, b, t, .7)
-
-
-def t_ghost(txt, size, x, y, t, a, b, sm):
-    """an oversized word sliding slowly behind everything, cropped by the frame"""
-    size = int(size * min(3., 1500 / max(1, F.width(txt, size, -4, sm))))
-    return _fade(_still(txt, size, x + 60 - 40 * (t - a), y + size * .2, -4, sm), a, b, t, .9) * .5
-
-
-TYPE = {
-    "settle": (lambda x, z, cx, y, t, a, b, sm: F.word(x, z, cx, y, t, a, b, small=sm), "letters come out of a blur one after another"),
-    "rise": (lambda x, z, cx, y, t, a, b, sm: F.riser(x, z, cx, y, t, a, b), "letters climb from behind their own base line"),
-    "track": (t_track, "wide spacing closes slowly: names and titles"),
-    "wipe": (t_wipe, "a soft edge uncovers the word from left to right"),
-    "stamp": (t_stamp, "there at once, on the beat"),
-    "line": (t_line, "only the outline of the letters"),
-    "type": (t_type, "typed, one letter after another"),
-    "count": (t_count, "figures run and lock: dates, numbers"),
-    "halves": (t_halves, "two halves slide together"),
-    "side": (t_side, "upright along the edge of the frame"),
-    "ghost": (t_ghost, "huge, faint, cropped, moving"),
-    "label": (lambda x, z, cx, y, t, a, b, sm: F.lab(x, z, cx, y, t, a, b), "small spaced capitals"),
-    # drawn, not written: `text` is left out
-    "rule": (None, "a hairline that draws itself; x, y its middle, `size` its length"),
-    "ring": (None, "a thin circle that draws itself; `size` its radius"),
-    "box": (None, "a hairline frame round the picture; `size` its margin"),
-    "corners": (None, "four corner marks; `size` their distance from the edge"),
-    "ticks": (None, "a measuring scale down one side; x its place"),
-}
-
-
-def drawn(kind, z, x, y, t, a, b):
-    if kind == "rule":
-        return F.rule(x - z / 2, x + z / 2, y, t, a, .9, b)
-    if kind == "ring":
-        return F.ring(x, y, z, t, a, 1.6, b or 1e6)
-    L, p = np.zeros((H, W), np.float32), eio(prog(t, a, 1.1))
-    if p <= 0:
-        return L
-    z = int(z)
-    if kind == "box":
-        w, h = int((W - 2 * z) * p), int((H - 2 * z) * p)
-        L[z:z + 2, z:z + w] = L[H - z - 2:H - z, W - z - w:W - z] = L[H - z - h:H - z, z:z + 2] = L[z:z + h, W - z - 2:W - z] = 1
-    elif kind == "corners":
-        n = int(70 * p)
-        for yy, y1 in ((z, z), (H - z - 2, H - z - n)):
-            for xx, x1 in ((z, z), (W - z - 2, W - z - n)):
-                L[yy:yy + 2, x1:x1 + n] = L[y1:y1 + n, xx:xx + 2] = 1
-    else:
-        for i in range(int(41 * p)):
-            yy = 360 + i * 30
-            L[yy:yy + 2, int(x):int(x) + (46 if i % 5 == 0 else 22)] = .9
-    return _fade(L, a, b, t, .01)
 
 
 def words(v):
@@ -304,7 +65,7 @@ def piece(x, t0, dur):
     cx, own_y, z = x.get("x", 64 if kind == "ticks" else 540), x.get("y"), x.get("size")
     behind = x.get("place", "front") == "behind"
     if TYPE[kind][0] is None:
-        z = z or {"rule": 220, "ring": 400, "box": 60, "corners": 70, "ticks": 0}[kind]
+        z = z or MARKS[kind]
         return False, lambda t, y=None: drawn(kind, z, cx, own_y or 960, t, a, b)
     txt = words(x.get("text", "$word"))
     small = x.get("face") == "label"
@@ -489,13 +250,6 @@ def worlds(s, dur, t0):
         i = min(int(u / step), len(ps) - 1)
         return F.typ(fs[i](t, u - i * step), wd(t, 620))
     return f
-
-
-def free(c, T):
-    """scale for a cut-out product: no picture edge to respect"""
-    x0, y0, x1, y1 = c["bx"]
-    a, b = max(x1 - x0, y1 - y0), max(1, min(x1 - x0, y1 - y0))
-    return T * min(1.35, (a / b) ** .3) / a
 
 
 def stage(s, dur, t0):
@@ -693,168 +447,7 @@ SHOTS = {
 }
 
 
-# --- cuts: name -> (f(old, new, p, side), usual length, what it does) ----------------------------------------
-def zoomed(im, s):
-    return cv2.warpAffine(im.astype(np.float32), np.float32([[s, 0, 540 * (1 - s)], [0, s, 960 * (1 - s)]]), (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-
-
-def c_wipe(a, b, p, d):
-    x = (XF - 540) * d + (YF - 960) * .27
-    m = (1 - bar(x - lerp(-1150, 1150, ss(p)), 70))[..., None]
-    return a * (1 - m) + b * m
-
-
-def c_cover(a, b, p, d):
-    q = eio(p)
-    s, o = int(q * W), int(q * W * .3)
-    out = np.empty_like(b, np.float32)
-    back = a * (1 - .5 * q)
-    if d > 0:
-        out[:, :W - s] = back[:, o:o + W - s]
-        out[:, W - s:] = b[:, :s]
-    else:
-        out[:, s:] = back[:, s - o:W - o]
-        out[:, :s] = b[:, W - s:]
-    return out
-
-
-def c_doors(a, b, p, d):
-    s = int(eio(p) * H / 2)
-    out = zoomed(b, 1 + .10 * (1 - eo(p))).copy()
-    out[:H // 2 - s] = a[s:H // 2]
-    out[H // 2 + s:] = a[H // 2:H - s]
-    return out
-
-
-def c_bands(a, b, p, d, n=6, st=.07):
-    out, h = a.astype(np.float32).copy(), H // n
-    for i in range(n):
-        q = int(eio(cl((p - i * st) / (1 - (n - 1) * st))) * W)
-        y = slice(i * h, (i + 1) * h)
-        if q and (i % 2 == 0) == (d > 0):
-            out[y, :q] = b[y, W - q:]
-        elif q:
-            out[y, W - q:] = b[y, :q]
-    return out
-
-
-def c_shutters(a, b, p, d):
-    x = (XF * np.cos(.35) + YF * np.sin(.35) * d) / 190
-    m = bar((ss(p) * 1.12 - .06 - (x - np.floor(x))) * 190, 1.2)[..., None]
-    return a * (1 - m) + b * m
-
-
-def c_through(a, b, p, d):
-    k = ss(prog(p, .32, .36))
-    x = zoomed(a, 1 + 1.1 * p ** 2.2) if k < 1 else 0
-    y = zoomed(b, 1.35 - .35 * eo(prog(p, .3, .7))) if k > 0 else 0
-    return x * (1 - k) + y * k
-
-
-def c_focus(a, b, p, d):
-    k = ss(prog(p, .3, .4))
-    return soft(a, 46 * ss(cl(p / .6))) * (1 - k) + soft(b, 46 * (1 - ss(prog(p, .35, .65)))) * k
-
-
-def c_outline(a, b, p, d):
-    """the product's own shape opens onto the next shot"""
-    c = next((c for c in S["matted"] if not c.get("stand")), None)        # the product alone, without what it stands on
-    if not c:
-        return F.iris(a, b, p, 540, 960)
-    x0, y0, x1, y1 = c["bx"]
-    k = free(c, 420) * 26 ** (p ** 1.5)
-    m = cv2.warpAffine(F.mask(c["mask"]), np.float32([[k, 0, 540 - k * (x0 + x1) / 2], [0, k, 960 - k * (y0 * .4 + y1 * .6)]]), (W, H), flags=cv2.INTER_LINEAR)
-    m = F.blur(m, min(16., 2 + 2.2 * k))        # grown large, a soft edge instead of the steps of the mask
-    m = np.maximum(m * ss(cl(p / .12)), ss(prog(p, .8, .2)))[..., None]
-    return a * (1 - m) + b * m
-
-
-def c_frame(a, b, p, d):
-    q = eio(p)
-    x, y = int(lerp(330, 0, q)), int(lerp(700, 0, q))
-    n = int((H - 2 * y) * eo(cl(p / .3)) / 2)
-    out = (a * (1 - .55 * ss(p))).astype(np.float32)
-    if n > 2:
-        box = boxed(b, x, W - x, y, H - y)
-        h = box.shape[0]
-        out[H // 2 - n:H // 2 + n, x:W - x] = box[h // 2 - n:h // 2 + n]
-    return out
-
-
-def c_whip(a, b, p, d):
-    """a fast pan: both pictures smear along the way"""
-    q = eio(p)
-    k = int(8 + 190 * max(0., 1 - abs(2 * p - 1)) ** 1.5) | 1
-    im = F.push(a, b, p, 1) if d > 0 else F.push(b, a, 1 - p, 1)
-    return cv2.blur(im.astype(np.float32), (k, 1)) if 0 < q < 1 else im
-
-
-CUTS = {
-    "cut": (None, 0, "a plain cut: the default, and most of a good film"),
-    "mix": (lambda a, b, p, d: a * (1 - ss(p)) + b * ss(p), .6, "one picture melts into the next"),
-    "iris": (lambda a, b, p, d: F.iris(a, b, p, 540, 960), 1., "a thin circle opens"),
-    "slit": (lambda a, b, p, d: F.slit(a, b, p), .7, "five upright slats, up and down in turn"),
-    "push-up": (lambda a, b, p, d: F.push(a, b, p, 0), .35, "the next picture pushes the last one out, upwards"),
-    "push-side": (lambda a, b, p, d: F.push(a, b, p, 1) if d > 0 else F.push(b, a, 1 - p, 1), .35, "the same, sideways"),
-    "whip": (c_whip, .32, "a fast pan that smears into the next shot"),
-    "wipe": (c_wipe, .8, "a soft slanted edge passes over"),
-    "cover": (c_cover, .5, "the next picture slides over, the last one gives way slowly"),
-    "doors": (c_doors, .7, "the picture parts in the middle"),
-    "bands": (c_bands, .6, "level bands from left and right in turn"),
-    "shutters": (c_shutters, .6, "slanted slats turn"),
-    "through": (c_through, .5, "the camera dives in and comes out in the next shot"),
-    "focus": (c_focus, .8, "one picture goes soft, the next comes sharp"),
-    "outline": (c_outline, .9, "the product's own shape opens onto the next shot"),
-    "frame": (c_frame, .8, "the next shot opens from a small frame"),
-}
-HEARD = {"iris": "iris", "slit": "slit", "push-up": "push", "push-side": "push", "wipe": "air", "cover": "push", "whip": "dive", "doors": "iris", "bands": "slit", "shutters": "slit", "through": "dive", "outline": "iris", "frame": "air", "focus": "air"}
-
-
-# --- looks ------------------------------------------------------------------------------------------------
-LOOKS = {
-    "natural": (None, "the footage as graded for the fixed films"),
-    "mono": (None, "black and white, only the accent colour kept"),
-    "noir": (dict(sat=0, contrast=.75, exposure=1.02, vig=1.25, grain=1.3), "black and white, deep blacks"),
-    "silver": (dict(sat=0, contrast=-.15, lift=.035, tone=(1.03, 1., .98)), "black and white, soft and matte"),
-    "gold": (dict(sat=.85, tint=(.74, .95, 1.10), contrast=.3, shade=(.0, .004, .016)), "honey and brown"),
-    "ice": (dict(sat=.62, tint=(1.13, 1.02, .90), contrast=.25, shade=(.020, .010, .0)), "cold, quiet, blue in the shadows"),
-    "clean": (dict(sat=.94, exposure=1.22, contrast=.05, vig=.35, grain=.45), "bright and open, almost no grain"),
-    "film": (dict(sat=.86, tint=(.92, 1., 1.05), contrast=-.1, lift=.045, shade=(.012, .012, .0), grain=1.7), "faded print, warm lights, green shadows"),
-    "bleach": (dict(sat=.42, contrast=.65, exposure=1.05, grain=1.4), "silver left in the print: hard and pale"),
-    "velvet": (dict(sat=1.08, tint=(.92, .92, 1.08), contrast=.45, shade=(.010, .0, .024), vig=1.2), "rich, red in the dark"),
-    "night": (dict(sat=.9, tint=(1.10, 1.0, .92), contrast=.4, shade=(.030, .014, .0), vig=1.15), "teal night"),
-    "pastel": (dict(sat=.80, exposure=1.22, contrast=-.3, lift=.05, vig=.4, grain=.5), "soft, light, powdery"),
-}
-
-
-@functools.lru_cache(16)
-def curve(name):
-    g, y = LOOKS[name][0], F.TONE
-    c = g.get("contrast", 0)
-    y = y + c * ((y * y * (3 - 2 * y)) - y) if c >= 0 else y - c * (.42 + (y - .42) * .55 - y)
-    v = g.get("lift", 0)
-    k = 1 + (F.VIG - 1) * g.get("vig", 1)
-    return (v + y * (1 - v)).astype(np.float32), cv2.merge([k.astype(np.float32)] * 3)
-
-
-def graded(im, n, name):
-    g = LOOKS[name][0]
-    if g is None:
-        return F.grade(im, n)
-    im = im.astype(np.float32)
-    if g.get("sat", 1) != 1:
-        l = im.mean(2, keepdims=True)
-        im = l + (im - l) * g["sat"]
-    im = np.maximum(im * (np.array(g.get("tint", (1, 1, 1)), np.float32) * g.get("exposure", 1)), 0)
-    tone, vig = curve(name)
-    return F.grade(im, n, tone, vig, g.get("grain", 1), g.get("tone"), g.get("shade"))
-
-
 # --- a cut becomes a film -------------------------------------------------------------------------------------
-def soft(im, s):
-    return F.blur(im, s) if s > 2.5 else im
-
-
 def tilted(f, a, b, dur):
     """a slow roll of the camera, enlarged just enough to keep the corners full"""
     def g(t, u):
@@ -1092,7 +685,7 @@ def sample(kind, name):
     old = {"shot": "material", "clip": 0} if kind == "cuts" else {**p, "light": "whisper"}
     if kind == "type":
         t = .62
-        if name in ("rule", "ring", "box", "corners", "ticks"):
+        if name in MARKS:
             t, b["type"] = 1.3, [dict(style=name, y=420 if name == "rule" else 960, size={"rule": 500, "box": 110, "corners": 130}.get(name), **{"in": .1})]
     if kind == "cuts":
         b = {**p, "in": name, "in_time": 1.0} if name != "cut" else p
