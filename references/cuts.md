@@ -73,7 +73,8 @@ A shot that serves none of the three goes out, however good it looks.
 | `land`, `dust` | for `pull`: seconds until the camera stands; specks in the light, 0 to 1 |
 | `focus`, `turn`, `hit` | seconds to come sharp; `[from, to]` degrees of roll; a low sound on its first frame |
 | `sound` | `{"src": "cap.wav", "at": 0.2, "level": 0.6}`: a sound the picture asks for (a cap, a pour, a drop on glass), `at` seconds into the shot, `level` against the music there (0.3 is under it, 0.6 is heard, 1 is in front). It plays to its own end, also past the shot: trim the file when it is long. A file beside the brief or a name from `bank/sfx`. At most three in a film |
-| `parts`, `base`, `picture`, `fill` | shots inside shots, for `worlds`, `split`, `grid`, `reel`, `panels`, `inset`, `page`, `card` |
+| `parts`, `base`, `picture`, `fill` | shots inside shots, for `worlds`, `split`, `grid`, `reel`, `panels`, `inset`, `page`, `card`, `compare`, `collage`, `contact`, `arch`, `slot` |
+| `ground` | the colour of the wall or the paper: a name from `list grounds`, `accent`, `accent-dark` or `#RRGGBB` |
 | `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `above`, `label`. `"y": "auto"` finds the calmest band of the picture that the word reads on (look at the still: calm can also be a lid or a label); `"place": "behind"` stands the word on the product's top edge and holds the clip still for that shot (light and camera go on), so not on the shot where something happens; `above` lifts it off that edge by so many px (letters with a tail, g p y, are lifted by themselves) |
 
 A `label` is a caption, about 30 px high: fine for NOTE 01, too small for a date people must remember. Give that one its own entry: `{"text": "$date", "style": "track", "size": 100, "y": 1600, "in": 2.4}`.
@@ -90,6 +91,23 @@ Shots inside shots are written like any other, without `t`:
 The film closes with a fade over its last 0.8 s; a dark last frame is meant.
 
 Text comes from the brief: `$brand $word $line $date $kind $note1 $label1`. Other words may be typed in, if the person approved them.
+
+## Kinds of shot with a job of their own
+
+`list shots` says what each one takes. These eleven do one thing, so use one or two of them in a film, once each:
+
+| Shot | Use it for | Mind |
+|---|---|---|
+| `callouts` | saying which part is what: `"marks": [{"at": "top", "text": "$note1"}, {"at": [0.82, 0.58], "text": "steel"}]`. Without `marks` it takes the first three notes | 2.6 s for three words. Spread the marks left and right, up and down. Under an even light (`halo`, `clean`), never under a pattern. No other word in the shot |
+| `loupe` | detail and whole at once: a dial, a label, stitching | the path has to cross something; on a smooth surface the glass is empty |
+| `compare` | two states of one framing: `"parts"` with the same `clip`, `size`, `at` and `y`, only the `light` (or the state) differs | two different framings break the product at the line |
+| `lineup` | a family or a series; `parts` with three or five product clips | one clip five times is a pattern, not a family. `step` is one beat |
+| `plinth`, `float` | the product with a place, and the product without weight | both need an outline, and a pale or strong `ground`. `float` not for what never leaves the floor |
+| `shadow` | the first shot of all: its shape before the product | for a telling outline; a plain box stays a plain box |
+| `arch` | calm films: a view through a thick wall. `"form"`: arch, circle, pill. With `"open": 1.2` it grows to the full screen | the opening is about 700 px wide |
+| `slot` | tension just before a turn: a narrow band travels, then `open` shows it all, on the beat | the band needs a second to travel |
+| `collage` | materials, food, travel, craft: prints on a table, the last one large | three really different pictures, or it repeats itself |
+| `contact` | many tries, one choice: a pen marks the first part and the camera dives into it | 2.2 s or more |
 
 ## Tempo: what makes a cut feel alive
 
@@ -109,16 +127,20 @@ Lively is contrast, not speed. We measured ten brand teasers frame by frame: in 
 - A move has one reason: `pull` reveals, `surge` insists, `drift` waits, `swing` looks around, `steady` is a machine.
 - Macro shots travel along an edge (`"at": ["top", "shoulder"]`). A macro that stands in the middle of a surface shows nothing. On a black, flat product aim at a corner: `"at": [[0.94, 0.06], [0.62, 0.05]]`.
 - `sway` 3 to 10 px gives a hand to calm films. Zero for technical products.
+- `late` and `lean` leave with a decision, `brake` lands like a machine, `step` looks twice, `breathe` goes nowhere on purpose: for a single long shot.
+- `reverse` and `wake` are for footage with one clear movement: a drop that rises, a hand that begins to move. `dip` slows the middle of any moving clip.
 - A product wider than the frame (a car, a shoe) stands on a `stage` whenever it is shown whole; a `product` shot of it is for close views.
 
 ## Light
 
-- Before the lift: `whisper`, `strip`, `scan`, `silhouette`, `eclipse`, `moon`, `candle`. The edge of the product stays visible: dark is not black. `whisper`, `silhouette` and `eclipse` draw the outline: not on a product in a hand, where it runs across the fingers.
-- At the lift: `dawn`, or the style's own bright light. This is the biggest change of light in the film; nothing before it may be as bright.
+- Before the lift: `whisper`, `strip`, `scan`, `silhouette`, `eclipse`, `moon`, `candle`, or a light with a story: `torch` finds it, `door` opens on it, `headlights` pass, a `pendant` swings, a `screen` flickers. The edge of the product stays visible: dark is not black. `whisper`, `silhouette` and `eclipse` draw the outline: not on a product in a hand, where it runs across the fingers.
+- At the lift: `dawn`, or the style's own bright light. `climb`, `louvres`, `showroom` and `flood` are made for this moment too: they begin dark and take 1.3 to 1.6 s, so give that shot two seconds, and never use them in a run. This is the biggest change of light in the film; nothing before it may be as bright.
 - After it: two or three lights in turn, not eight. Repeating one (always the blinds on the wide shot) makes a place out of it.
 - A `material` is lit more flatly than a product: the same light gives it another colour, and `level: low` alone is warm. Between two cold shots give it a cold `light` too, and look.
 - **A product that makes its own light** (a candle, a lamp, a screen): the light in the picture is part of it. Keep our light low and even round it (`moon`, `dusk`, `whisper`), and do not raise `exposure`: that washes out what is round the flame before the flame gets brighter.
-- `leaves`, `window`, `blinds` and `water` bring a world without showing it. `gels` belong to the night. Keep the patterned ones off faces.
+- `leaves`, `palms`, `branches`, `window`, `blinds`, `arches`, `fan` and `water` bring a world without showing it; `curtain`, `horizon` and `rays` bring an hour of the day. `gels`, `city` and `prism` belong to the night. One world per film.
+- Keep the patterned ones off faces and away from small words. A pale product under a hard pattern in a one-colour look (`duotone`, `chrome`, `cyanotype`) disappears: take `half`, `halo` or `sun`.
+- A black product shows better under `pendant` or `headlights` than under `torch`, `door` or `climb`.
 - The name shot gets the light people should remember the product in.
 
 ## Joining shots
@@ -127,22 +149,31 @@ Nine of ten joins are plain cuts. A visible one marks a turn in the film: the li
 
 | For | Take |
 |---|---|
-| time passing, softness | `mix`, `focus` |
-| a chapter | `cover`, `doors`, `frame` |
-| speed | `whip`, `push-side`, `push-up`, `bands` |
+| time passing, softness | `mix`, `focus`, `melt`, `mist`, `ink`, `leak` |
+| a chapter | `cover`, `doors`, `frame`, `wall`, `print`, `fall-back` |
+| speed | `whip`, `whip-up`, `lean`, `passer`, `push-side`, `push-up`, `bands` |
 | the product itself opens the next picture | `outline`, `iris`, `through` |
-| light carries it over | `wipe`, `shutters`, `slit` |
+| light carries it over | `wipe`, `shutters`, `slit`, `light-bar` |
+| time, measured | `dial` |
 
 At most three kinds in one film, and never two visible joins in a row.
 
 ## Words
 
 - Keep words between about 300 and 1590 px from the top: above and below, the buttons and captions of the apps lie over the film.
-- One word on screen at a time, up to three short words in it. The `$line` is longer: it goes over the name as its `label`, or alone on a calm shot of 2.5 s or more (`"style": "track", "size": 64`); `plan` says so when a cut has no place for it. A word needs its entrance, then half a second whole, then a quarter to leave: about 1 s with `stamp`, 1.1 with `type`, 1.4 to 1.6 with `halves`, `rise`, `track`, `wipe` and `settle` (measured). The director never goes below that. When the film is too short for all words it says which ones it left out: tell the person, and offer a longer film or a style with `stamp`. Two words that must both be there can be one note.
+- One word on screen at a time, up to three short words in it. The `$line` is longer: it goes over the name as its `label`, or alone on a calm shot of 2.5 s or more (`"style": "track", "size": 64`); `plan` says so when a cut has no place for it. A word needs its entrance, then half a second whole, then a quarter to leave: about 1 s with `stamp`, 1.1 with `type`, 1.4 to 1.6 with `halves`, `rise`, `track`, `wipe` and `settle`, 1.7 to 2 with `tall`, `between`, `echo`, `tag`, `dots` and `circle`, 2.3 with `pour`, 2.8 with `gleam` (measured). The director never goes below that. When the film is too short for all words it says which ones it left out: tell the person, and offer a longer film or a style with `stamp`. Two words that must both be there can be one note.
 - Words live in the picture: behind the product (only where `prep` found its outline: without one the shot falls back to another clip), on its edge, in the calmest band. A caption in the middle of everything is a slide. On a bright, warm wall a word behind the product turns weak: leave out `place` and it stands in front, clean.
 - One entrance for all the words of a film, another one only for the name.
 - `ghost`, `side`, `count` and `line` are second voices; use one of them, small or once.
-- Drawn lines (`rule`, `ring`, `box`, `corners`, `ticks`) must point at something.
+- A whole sentence takes `lines`, `read` (it lights up at reading speed) or `block` (a poster). They grow upwards from `y`, the last line, so they take no `label`. `swap` shows words in turn, one a second: `"text": "$note1 / $note2 / $note3"`.
+- `tag` cuts the letters out of a bar: on a dark or coloured picture, not on a pale wall. `tall`, `echo`, `block` and `marquee` are loud: one of them per film.
+- Drawn marks (`rule`, `ring`, `box`, `corners`, `ticks`, `dial`, `brackets`, `pointer`, `cross`, `ripples`, `wave`) must point at something. `pointer` needs a camera that stands still.
+
+## Colour
+
+- One look for the film. `cinema`, `tungsten`, `forest`, `violet` and `chrome` keep the dark opening dark. `polar`, `champagne`, `rose` and `holiday` are bright, so the lift needs a darker shot before it; under `milk` hardly any dark is left: for films that are light from the first second.
+- `sepia`, `cyanotype` and `duotone` leave one colour. Two products that differ only in colour become the same product. `chrome` is for metal and glass, not for skin.
+- Two or three grounds that belong together, not the whole shelf: `clay` `butter` `blush`, `lilac` `sage` `sky`, `cobalt` `ochre` `coral`, `espresso` `emerald` `wine`. The product has to stand out from every one of them.
 
 ## Music and sound
 
@@ -152,7 +183,7 @@ At most three kinds in one film, and never two visible joins in a row.
 - No holes: the track never drops out in the middle; `final` fails if it does. When a film is longer than its track the engine goes back to an earlier passage at the place where the two sound most alike, and prints the second. Listen there. Over about 70 s the person's own track is the better answer.
 - The name comes on a beat when the track has one. If you move it, count from the lift: lift + a whole number of `beat`.
 - **Own sounds** only where the picture shows the very thing that makes them, to the frame. The recording of the real product (its cap, its zip, its spray, held close to the phone) beats anything from a library. The bank has none of these yet, so ask for them.
-- The bank is one composer: cinematic, electronic, strings, piano. For sneakers, drinks or a night out real drums sell better: `python3 music.py` finds free tracks (look at the licence, listen for one clear lift), or ask for the person's own, and give it as `"music": {"src": "track.mp3", "lift": 62.5, "bpm": 96, "credit": "..."}`.
+- The bank is one composer: cinematic, electronic, strings, piano; `electric-drums`, `effervescence-beat`, `origami-groove`, `resonance-bare` and the `climb` tracks have the firmest beat. For sneakers, drinks or a night out louder drums sell better: `python3 music.py` finds free tracks (look at the licence, listen for one clear lift), or ask for the person's own, and give it as `"music": {"src": "track.mp3", "lift": 62.5, "bpm": 96, "credit": "..."}`.
 
 ## Lengths
 
@@ -186,13 +217,16 @@ How often a picture may come back before the name: the whole product three times
 
 | Product | Try | Because |
 |---|---|---|
-| perfume, spa | `calm`, `tidal`, `dream`, `heritage` | time and air |
-| skincare, food, coffee | `sunlit`, `rhythm` | daylight, materials |
-| watch, leather, spirits | `atelier`, `noir`, `heritage` | one lamp, metal and grain |
-| phone, gadget, app | `studio`, `velocity`, `gallery` | clean ground, exact moves |
-| audio, gaming, night | `neon`, `velocity`, `noir` | beat and coloured light |
-| sneakers, streetwear, drinks | `street`, `rhythm`, `velocity` | pictures in pictures |
-| fashion, jewellery | `couture`, `editorial`, `gallery` | pages and white space |
+| perfume, spa | `calm`, `tidal`, `dream`, `heritage`, `sundown` | time and air |
+| skincare, food, tea, coffee | `sunlit`, `rhythm`, `garden`, `tideline` | daylight, materials |
+| watch, leather, spirits | `atelier`, `noir`, `heritage`, `vault` | one lamp, metal and grain |
+| phone, gadget, tool, app | `studio`, `velocity`, `gallery`, `anatomy`, `duet` | clean ground, exact moves, what is what |
+| audio, gaming, night | `neon`, `velocity`, `noir`, `afterdark` | beat and coloured light |
+| sneakers, streetwear, drinks | `street`, `rhythm`, `velocity`, `poster` | pictures in pictures, flat colour |
+| sport, car, launch | `sprint`, `velocity` | everything leans forward |
+| outdoor, boots, knives | `woodland`, `atelier` | wet woods, a torch |
+| interior, ceramics, design | `pavilion`, `gallery` | rooms of plain colour |
+| fashion, camera, jewellery | `couture`, `editorial`, `gallery`, `darkroom` | pages, prints and white space |
 
 Then break one thing on purpose: a watch in `street`, sneakers in `atelier`. The surprise is worth more than the fit, as long as the person sees both.
 

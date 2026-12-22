@@ -26,7 +26,9 @@ def track_for(sp, st, tracks, L, r):
     return r.choice(good)
 
 
-ENTER = {"stamp": (.13, 0), "count": (.20, 0), "halves": (.56, 0), "type": (.02, .06), "wipe": (.57, 0), "rise": (.45, .027), "settle": (.48, .035), "track": (.50, .02), "label": (.45, 0)}      # seconds until a word is whole: fixed, and per letter (measured)
+ENTER = {"stamp": (.13, 0), "count": (.20, 0), "halves": (.56, 0), "type": (.02, .06), "wipe": (.57, 0), "rise": (.45, .027), "settle": (.48, .035), "track": (.50, .02), "label": (.45, 0),
+         "tall": (.70, .044), "gleam": (1.95, 0), "between": (.9, 0), "pour": (1.45, 0), "dots": (1.1, 0), "tag": (.87, 0), "echo": (.85, 0), "roll": (1.01, .068), "lines": (.75, .007), "read": (.5, .043),
+         "block": (.33, .009), "swap": (.62, 0), "marquee": (.65, 0), "circle": (1.1, 0)}      # seconds until a word is whole: fixed, and per letter (measured)
 
 
 def reading(style, text, start=.06):
@@ -38,8 +40,12 @@ def reading(style, text, start=.06):
 def pictures(shot):
     """every picture in a shot, for counting: ("whole",) for a view of the whole product, ("tex", clip, place) for a material"""
     k = shot.get("shot", "product")
-    if k == "worlds" or k in ("product", "stage") and max(shot.get("size", [700])) <= 900:
+    if k == "shadow":
+        return
+    if k in ("worlds", "callouts", "loupe", "compare", "lineup", "plinth", "float") or k in ("product", "stage") and max(shot.get("size", [700])) <= 900:
         yield ("whole",)
+    if k in ("compare", "lineup"):          # the same view twice, or a row of it: one picture
+        return
     if k == "material":
         yield ("tex", shot.get("clip", 0), str(shot.get("at", "")))
     if k == "worlds":           # two worlds in a row made of the same picture are one
@@ -127,10 +133,10 @@ class Cut:
         """movement carries over the cut: one shot leaves gathering speed, the next lands from the same side"""
         k = self.turn("camera", 2)
         if k == 0:
-            m = self.fresh("land", [x for x in self.st["moves"] if x in ("settle", "swing", "drift")] or ["settle"])
+            m = self.fresh("land", [x for x in self.st["moves"] if x in ("settle", "swing", "drift", "brake")] or ["settle"])
         else:
             self.flow = -self.flow          # turned here, so the shot that leaves and the one that lands after it go the same way
-            m = self.fresh("leave", [x for x in self.st["moves"] if x in ("rush", "surge", "steady", "drift")] or ["drift"])
+            m = self.fresh("leave", [x for x in self.st["moves"] if x in ("rush", "surge", "steady", "drift", "lean", "late")] or ["drift"])
         sp = self.st.get("speeds", ["normal"])
         v = "ramp-down" if k == 0 and "ramp-down" in sp else "ramp-up" if k and "ramp-up" in sp and dur > 1 else self.r.choice([x for x in sp if x[:4] != "ramp"] or ["normal"])
         return dict(move=m, speed=v, slide=int(self.flow * slide), **({"sway": self.st["sway"]} if self.st.get("sway") else {}))
@@ -215,7 +221,7 @@ class Cut:
         if before:
             d["level"] = "low"
         elif self.r.random() < .5:
-            d["light"] = self.fresh("mat light", [x for x in self.st["bright"] if x in ("leaves", "water", "window", "blinds", "sun", "clean", "dusk", "gels")] or ["sun"])
+            d["light"] = self.fresh("mat light", [x for x in self.st["bright"] if x in ("leaves", "water", "window", "blinds", "sun", "clean", "dusk", "gels", "palms", "arches", "curtain", "rays", "horizon", "prism", "fan")] or ["sun"])
         return d
 
     def more(self):
@@ -281,6 +287,25 @@ class Cut:
             return dict(shot="inset", parts=[self.mat(dur), self.close(dur)])
         if kind == "panels":
             return dict(shot="panels", step=r3(max(.24, dur / 5)), base=self.macro(dur, before), parts=[self.mat(dur, before), self.macro(dur, before), self.mat(dur, before)])
+        wall = lambda: {"ground": self.fresh("ground", self.st.get("grounds", ["bone", "stone"]))}
+        if kind == "arch":
+            return dict(shot="arch", form=self.fresh("form", ["arch", "pill", "circle"]), picture=self.mat(dur), **wall())
+        if kind == "slot":
+            return dict(shot="slot", way=self.fresh("slot", ["rows", "columns"]), open=r3(clip(.35 * dur, .5, .9)), picture=self.close(dur), **wall())
+        if kind == "collage":
+            return dict(shot="collage", step=r3(clip(self.g / 2, .2, dur / 6)), parts=[self.mat(dur), self.macro(dur), self.mat(dur), self.whole(dur)], **g)
+        if kind == "contact":
+            return dict(shot="contact", parts=[self.whole(dur), self.mat(dur), self.macro(dur)], ground="paper")
+        i = "lead" if self.later is None else self.later
+        x = self.f[self.which(i)]
+        if kind in ("loupe", "compare") and self.left("whole") and not (x["wide"] or x["black"]):
+            if kind == "loupe":
+                return dict(shot="loupe", clip=i, **self.light(False))
+            p = dict(shot="product", clip=i, size=[800, 760], y=1000, move="drift")
+            return dict(shot="compare", way=self.fresh("compare", ["columns", "rows"]), parts=[{**p, "light": "moon"}, {**p, **self.light(False)}])
+        if kind in ("lineup", "plinth", "float") and self.left("whole") and self.free:
+            s = dict(shot=kind, clip=i if i in self.free else self.free[self.turn("cut out", len(self.free))], light=self.fresh("stage light", self.st.get("stage_light", ["clean", "sun", "window"])), side=self.r.choice(["left", "right"]), **wall())
+            return {**s, "step": r3(self.g)} if kind == "lineup" else s
         return self.stage(dur) if self.left("whole") else self.special("split", dur)
 
     def rooms(self, room):
@@ -349,7 +374,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     lift = max(1.5, min(.25 * L, tr["before"])) if short else clip(st.get("lift", .33) * L, min(3., L * .3, tr["before"]), min(tr["before"], L * .45))
     hold = clip(.07 * L + 1.2, 2.0, 3.5)           # how long the name stays, fade included: enough to read, never a still end card
     land = clip(.10 * L + .4, 1.4, 3.6)
-    word = dict(text="$word", style=st.get("word", "rise"), place="behind", size=250, **{"in": .15 if short else .3, "out": "cut"})
+    way = st.get("word", "rise")
+    way = "rise" if short and ENTER.get(way, (.75,))[0] > .8 else way           # no time for a slow entrance
+    word = dict(text="$word", style=way, place="behind", size=250, **{"in": .15 if short else .3, "out": "cut"})
     said = math.ceil(reading(word["style"], sp["word"], word["in"]) / g * 2 - .1) * g / 2
     end = lift + max(2, round((L - hold - land - lift) / g), math.ceil(said / g - .1)) * g       # the last shot starts on the beat
     name = L - hold
@@ -392,7 +419,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
             kind = "mat"
         if kind == "air" and not air:
             kind = "mat"
-        if i == 0 and happens and story == "reveal":
+        if i == 0 and st.get("open") == "shadow" and c.free and L >= 10:
+            s, why = dict(shot="shadow", clip=c.free[0], ground=st.get("wall", "clay"), side=c.r.choice(["left", "right"])), "not the product yet: only its shadow"
+        elif i == 0 and happens and story == "reveal":
             s, why = c.event(d, .1), "already moving: something happens at once"
         elif i == 1 and st.get("open") == "panels" and d >= 1.2:
             s, why = c.special("panels", d, True), "pieces arriving on the beat"
@@ -434,7 +463,7 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
         opening = max(opening, 2 * g)
     if not early or t + opening < end - g:
         opening = opening if t + opening < end - .3 * g else end - t
-        s = c.stage(opening) if st.get("lift_shot") == "stage" else {**c.whole(opening), "clip": "lead", "light": st.get("lift_light", "dawn"), "size": [800, 700]}
+        s = c.stage(opening) if st.get("lift_shot") == "stage" else {**c.special("plinth", opening), "light": st.get("lift_light", "clean")} if st.get("lift_shot") == "plinth" and c.free else {**c.whole(opening), "clip": "lead", "light": st.get("lift_light", "dawn"), "size": [800, 700]}
         if c.later is not None and (s["shot"] == "product" or c.later in c.free):
             s["clip"] = c.later
         if not early:
@@ -447,8 +476,9 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
     # --- the words
     nt = st.get("note_type", "rise")
     room = stop - t
-    if how == "list":
-        notes = notes if room > 3 * g and not short else 0
+    if how in ("list", "callouts"):         # all of them in one shot
+        notes = min(notes, 3) if how == "callouts" else notes
+        notes = notes if room > (3 * g if how == "list" else 1.3 + .4 * notes) and not short else 0
     else:                   # as many as can be read, the first ones first; a word nobody can read is worse than none
         notes = 0 if short else min(notes, int((room - (2 * g if L >= 20 else 0)) / nl + .01))
     names = [f"$note{i+1}" for i in range(notes)]
@@ -467,6 +497,10 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
             s = c.wide(d)
             s["type"] = [dict(text=f"{i+1:02d}   " + sp["notes"][i], style="label", y=300 + 74 * i, size=40, **{"in": r3(.25 + .22 * i), "out": "cut"}) for i in range(notes)] + [dict(style="rule", y=300 + 74 * notes - 20, size=240, **{"in": .7, "out": "cut"})]
             c.add(t, s, "the words as a list over a wide shot", "cut")
+            t += d
+        elif how == "callouts":
+            d = min(max(3, round((1.6 + .5 * notes) / g)) * g, room)
+            c.add(t, dict(shot="callouts", clip="lead" if c.later is None else c.later, light="halo", side=c.r.choice(["left", "right"])), "what is what: a thin line from the product to each word", "cut")
             t += d
         else:
             for i, n in enumerate(names):
@@ -520,7 +554,7 @@ def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
                 d, k = ds.pop(0), order[c.turn("order", len(order))] if not short else "mat"
                 if k == "special":
                     sk = c.fresh("special", st.get("special", ["split", "inset"]))
-                    need = {"reel": 2.0, "grid": 1.5, "panels": 1.5}.get(sk, 1.1)
+                    need = {"reel": 2.0, "grid": 1.5, "panels": 1.5, "loupe": 2.0, "compare": 2.2, "lineup": 2 * g + .9, "plinth": 1.6, "float": 1.5, "slot": 1.5, "collage": 1.8, "contact": 2.2}.get(sk, 1.1)
                     while d < need and ds:          # pictures made of pictures need time to be read: it takes the next slot too
                         d += ds.pop(0)
                     if d < need:

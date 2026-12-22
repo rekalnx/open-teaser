@@ -6,7 +6,7 @@ Use it first whenever the person has pictures of the real product and wants a ve
 
 ## Two ways to a film
 
-- **A style, at any length** (the normal way): `--model velocity --length 47`. The director writes a shot list for this product, this length and this track; you look at it and change what you like. `python3 film.py list styles` shows all fifteen. **`references/cuts.md` is the book for this: tempo, light, camera, type, joins, and the whole vocabulary. Read it before you change a cut.**
+- **A style, at any length** (the normal way): `--model velocity --length 47`. The director writes a shot list for this product, this length and this track; you look at it and change what you like. `python3 film.py list styles` shows all 27. **`references/cuts.md` is the book for this: tempo, light, camera, type, joins, and the whole vocabulary. Read it before you change a cut.**
 - **The three fixed films** below: `calm`, `rhythm` and `editorial` at exactly 30 s are finished edits, frame by frame. Safe, and always the same. At any other length these names give a freshly planned film in the same spirit.
 
 Whatever length the person asks for is fine: 15, 30, 47, 60. Asked for nothing: 30 for a launch, 15 for a story, and say that other lengths cost only another run.

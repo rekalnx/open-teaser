@@ -4,7 +4,7 @@
 
 All music here is by **Scott Buckley** (www.scottbuckley.com.au), licence CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 
-The files are excerpts of the works below: cut, faded at both ends and re-encoded. Every video that uses one needs its credit line in the caption; the engine prints it:
+The files are excerpts of the works below: cut and re-encoded, some of them faded at the ends. Every video that uses one needs its credit line in the caption; the engine prints it:
 
     Music: "<title>" by Scott Buckley (www.scottbuckley.com.au), CC BY 4.0
 
@@ -44,6 +44,18 @@ The files are excerpts of the works below: cut, faded at both ends and re-encode
 | `signal-first.opus` | Signal to Noise | 0:33.9 to 1:43.5 | https://www.scottbuckley.com.au/library/signal-to-noise/ |
 | `climb-steady.opus` | The Climb | 2:57.7 to 4:07.2 | https://www.scottbuckley.com.au/library/the-climb/ |
 | `nature-piano.opus` | Within Our Nature | 1:30.2 to 2:39.8 | https://www.scottbuckley.com.au/library/within-our-nature/ |
+| `electric-drums.opus` | Electric Dreams | 0:01.0 to 0:58.6 | https://www.scottbuckley.com.au/library/electric-dreams/ |
+| `effervescence-beat.opus` | Effervescence | 3:18.0 to 4:27.6 | https://www.scottbuckley.com.au/library/effervescence/ |
+| `resonance-bare.opus` | Resonance | 0:01.0 to 0:58.6 | https://www.scottbuckley.com.au/library/resonance/ |
+| `nightfall-ticks.opus` | Nightfall | 0:00.1 to 0:57.6 | https://www.scottbuckley.com.au/library/nightfall/ |
+| `horizons-light.opus` | Horizons | 0:02.5 to 1:04.1 | https://www.scottbuckley.com.au/library/horizons/ |
+| `climb-break.opus` | The Climb | 1:21.6 to 2:31.2 | https://www.scottbuckley.com.au/library/the-climb/ |
+| `climb-early.opus` | The Climb | 0:09.6 to 1:19.2 | https://www.scottbuckley.com.au/library/the-climb/ |
+| `red-low.opus` | Red | 0:35.4 to 1:33.0 | https://www.scottbuckley.com.au/library/red/ |
+| `golden-early.opus` | Golden Hour | 0:01.0 to 1:05.8 | https://www.scottbuckley.com.au/library/golden-hour/ |
+| `filaments-last.opus` | Filaments | 4:07.3 to 5:11.9 | https://www.scottbuckley.com.au/library/filaments/ |
+| `echoes-rise.opus` | Echoes | 3:40.8 to 4:37.9 | https://www.scottbuckley.com.au/library/echoes/ |
+| `katabasis-high.opus` | Katabasis II | 4:50.0 to 5:51.6 | https://www.scottbuckley.com.au/library/katabasis-ii/ |
 
 ## Typefaces
 

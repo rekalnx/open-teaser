@@ -1,7 +1,7 @@
 ---
 name: open-teaser
-description: Make a short product teaser film from the product's own footage or photos, cut like a brand teaser. Two engines - a film engine for vertical films with sound at any length (6 to 180 s), with fifteen edit styles, 34 music tracks and a free shot list for cutting your own way, and a HyperFrames composer for 10-24 s in 9:16 or 16:9. Both come with music, a grade, type that is part of the picture and checks on the finished file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
-version: 5.2.0
+description: Make a short product teaser film from the product's own footage or photos, cut like a brand teaser. Two engines - a film engine for vertical films with sound at any length (6 to 180 s), with 27 edit styles, 46 music tracks and a free shot list for cutting your own way, and a HyperFrames composer for 10-24 s in 9:16 or 16:9. Both come with music, a grade, type that is part of the picture and checks on the finished file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
+version: 5.3.0
 author: rekalnx
 license: MIT
 platforms: [linux, macos, windows]

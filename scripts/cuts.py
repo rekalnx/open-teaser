@@ -14,7 +14,7 @@ import director
 import film as F
 from film import H, S, W, XF, YF, cl, eio, eo, lerp, prog, ss
 from joins import CUTS, HEARD, free, soft
-from lettering import MARKS, TYPE, drawn
+from lettering import LOOSE, MARKS, TYPE, drawn
 from lights import LIGHTS, bar
 from looks import GROUNDS, LOOKS, dark, ground, on
 
@@ -28,6 +28,11 @@ MOVES = {
     "steady": (lambda d: lambda u: cl(u / d), "one even speed"),
     "swing": (lambda d: lambda u: 1 - np.exp(-4.2 * u) * np.cos(4.2 * u), "goes a little too far and comes back"),
     "pull": (None, "from close to whole in `land` seconds, then a slow drift: the ending"),
+    "late": (lambda d: lambda u: ss(prog(u, .42 * d, .52 * d)), "stands still for the first half, then goes"),
+    "step": (lambda d: lambda u: .5 * eio(cl(u / (.42 * d))) + .5 * eio(prog(u, .54 * d, .42 * d)), "two decided steps with a rest between them"),
+    "breathe": (lambda d: lambda u: float(np.sin(np.pi * cl(u / d)) ** 2), "goes there and comes back: in and out in one breath"),
+    "brake": (lambda d: lambda u: 1.2308 * cl(u / (.8 * d)) - 1.641 * max(0., cl(u / (.8 * d)) - .625) ** 2, "one even speed, a soft stop, and a moment of standing still"),
+    "lean": (lambda d: lambda u: ss(cl(u / d)) - .55 * float(np.sin(np.pi * cl(u / d))) * (1 - cl(u / d)) ** 3, "draws back a little before it goes"),
 }
 SPEEDS = {
     "slow": (lambda d: lambda u: .45 * u, "about half speed (0.45, a material 0.5)"),
@@ -36,8 +41,12 @@ SPEEDS = {
     "ramp-down": (lambda d: lambda u: .4 * u + 1.9 * (1 - np.exp(-3.2 * u)) / 3.2 * 1.0, "enters fast, falls into slow motion"),
     "ramp-up": (lambda d: lambda u: .4 * u + 1.9 * u * cl(u / d) ** 2, "slow motion that breaks into full speed"),
     "hold": (lambda d: lambda u: 0. * u, "the picture stands still, only light and camera move"),
+    "reverse": (lambda d: lambda u: .85 * (d - u), "the clip runs backwards and ends where `from` is: a drop that rises, a cap that opens"),
+    "dip": (lambda d: lambda u: 1.1 * u + .75 * d * float(np.sin(2 * np.pi * u / d)) / (2 * np.pi), "fast, slow in the middle, fast again"),
+    "wake": (lambda d: lambda u: .85 * (.35 * d * (prog(u, .3 * d, .35 * d) ** 3 - prog(u, .3 * d, .35 * d) ** 4 / 2) + max(0., u - .65 * d)), "a still picture that comes alive"),
 }
-POINTS = {"top": (.5, .2), "shoulder": (.4, .3), "corner": (.64, .3), "heart": (.5, .5), "left": (.34, .55), "right": (.66, .55), "low": (.5, .7), "base": (.5, .85)}
+POINTS = {"top": (.5, .2), "shoulder": (.4, .3), "corner": (.64, .3), "heart": (.5, .5), "left": (.34, .55), "right": (.66, .55), "low": (.5, .7), "base": (.5, .85),
+          "cap": (.5, .04), "tip": (.94, .06), "edge": (.97, .45), "foot": (.5, .97)}
 
 
 def words(v):
@@ -52,6 +61,8 @@ def words(v):
         return sp["notes"][i - 1] if m[1] == "note" else f"{sp['note_label']} {i:02d}".strip()
     if v in ("$brand", "$word", "$line", "$date", "$kind"):
         return sp[v[1:]]
+    if "$" in v[1:]:            # several in one text: "$note1 / $note2"
+        v = re.sub(r"\$(brand|word|line|date|kind|(note|label)\d)\b", lambda m: words(m[0]), v)
     if v.startswith("$"):
         F.die(f"cut: {v} is not a field; use $brand $word $line $date $kind $note1 $label1")
     return v
@@ -69,11 +80,11 @@ def piece(x, t0, dur):
         return False, lambda t, y=None: drawn(kind, z, cx, own_y or 960, t, a, b)
     txt = words(x.get("text", "$word"))
     small = x.get("face") == "label"
-    if not txt:
+    if not txt.strip():
         return behind, lambda t, y=None: np.zeros((H, W), np.float32)
     if kind == "label":
         z = z or 38
-    elif kind not in ("side", "ghost"):
+    elif kind not in LOOSE:
         z = F.fits(txt, z or 250, 0, x.get("room", 940), small)
     else:
         z = z or 120
@@ -207,7 +218,7 @@ def material(s, dur, t0):
     lit = LIGHTS[s["light"]][0](side(s)) if "light" in s else None
     lv = {} if s.get("level", "full") == "full" else F.LOW
     v = s.get("speed", "normal")
-    clock = (lambda u: .4 * u + .55 * u * cl(u / dur) ** 2) if v == "ramp-up" else SPEEDS[v][0](dur) if v in ("hold", "ramp-down") or int(s.get("clip", 0)) >= len(S["tex"]) else None       # a pour at six times its speed is a flicker: up to double here
+    clock = (lambda u: .4 * u + .55 * u * cl(u / dur) ** 2) if v == "ramp-up" else SPEEDS[v][0](dur) if v not in ("slow", "normal", "fast") or int(s.get("clip", 0)) >= len(S["tex"]) else None       # a pour at six times its speed is a flicker: up to double here
     f = F.tex(int(s.get("clip", 0)), z[0], z[1], dur, dir=side(s), lit=lit, rate={"slow": .5, "fast": 1.8}.get(v, .9), clock=clock, ease=MOVES[s.get("move", "drift")][0](dur), ts=float(s.get("from", 0)), at=ends(s["at"]) if "at" in s else None, **lv)
     return over(f, s, dur, t0)
 
@@ -429,8 +440,468 @@ def inset(s, dur, t0):
     return over(f, s, dur, t0)
 
 
+# the product by itself, cut out of its set: the pieces that the shots below are made of
+def solo(s):
+    """the clip asked for if its product can leave its set, else the first that can, else None"""
+    c, ok = pick(s.get("clip", "lead")), [c for c in S["matted"] if not c.get("stand")]
+    return c if c["mask"] and not c.get("stand") else ok[0] if ok else None
+
+
+plain = lambda s: {"light": "halo", **{k: v for k, v in s.items() if k in _prod | {"type"}}}          # no outline to cut along: the product in its own set
+
+
+def lamps(s, dur, name="clean", broad=1.):
+    lit = LIGHTS[s.get("light", name)][0](side(s))
+
+    def f(u):
+        q = lit(ss(cl(u / dur)), u)
+        return q, F.light(q["amb"], *[(x, a, w * broad, *i) for x, a, w, *i in q["beams"]], pool=q["pool"], tint=q["tint"], room=q["room"], gobo=q["gobo"])
+    return f
+
+
+def source(s, dur):
+    """the picture of a clip at a moment of the shot; a moving clip holds still where its outline fits"""
+    ck = SPEEDS[s.get("speed", "normal")][0](dur)
+    return lambda c, u: F.frame(c, 0 if c["moving"] else s.get("from", 0.) + ck(u))
+
+
+def wall(g, L, foot):
+    """a seamless backdrop that turns into a floor at `foot`"""
+    y = YF[:, :1] - foot
+    return np.float32(g * (.74 + .26 * np.exp(-((y + 260) / 620) ** 2) - .30 * bar(y - 30, 60) * np.exp(-np.maximum(0, y) / 900))[..., None]) * (.45 + .62 * np.minimum(L, 1.3))
+
+
+def paper(g):
+    """a flat ground with a breath of light on it, never one dead colour"""
+    return np.repeat(np.float32(g * (.80 + .28 * np.exp(-((YF[:, :1] - 800) / 900) ** 2))[..., None]), W, 1)
+
+
+def seat(c, k, x, y, deg=0., fy=.5):
+    """the camera that puts the middle of the product (fy: 0 its top, 1 its foot) at x, y, turned by `deg`"""
+    x0, y0, x1, y1 = c["bx"]
+    a, px, py = np.radians(deg), (x0 + x1) / 2, lerp(y0, y1, fy)
+    p, q = k * np.cos(a), k * np.sin(a)
+    return np.float32([[p, -q, x - p * px + q * py], [q, p, y - q * px - p * py]])
+
+
+def stand(im, x, y, w, d, k=1., off=1.):
+    """the shadow under a product w px wide: a hard line where it touches the floor and a wide soft one. k: how dark, off: more than 1 when it hovers"""
+    a, b = int(max(0, y - 170)), int(min(H, y + 180))
+    if b > a:
+        X, Y = XF[:1] - x, YF[a:b, :1] - y - 4
+        im[a:b] *= np.float32(1 - k * (.5 * np.exp(-(X / (w * .52)) ** 2 - (Y / (15 * off)) ** 2) + .28 * np.exp(-((X - 14 * d) / (w * .62)) ** 2 - (Y / 60) ** 2)))[..., None]
+
+
+def put(im, c, M, q, L, src, own=1.):
+    """the cut-out product laid into a picture, in the light of that picture"""
+    x0, y0, x1, y1 = c["bx"]
+    p = M[:, :2] @ np.float32([[x0, x1, x0, x1], [y0, y0, y1, y1]]) + M[:, 2:]
+    pad = .06 * float(np.ptp(p, 1).max()) + 4
+    a, b, e, f = int(max(0, p[0].min() - pad)), int(min(W, p[0].max() + pad)), int(max(0, p[1].min() - pad)), int(min(H, p[1].max() + pad))
+    if b - a < 2 or f - e < 2:
+        return
+    N, box = np.float32(M - np.float32([[0, 0, a], [0, 0, e]])), np.s_[e:f, a:b]
+    m = cv2.warpAffine(F.mask(c["mask"]), N, (b - a, f - e), flags=cv2.INTER_LINEAR)[..., None]
+    P = cv2.warpAffine(src, N, (b - a, f - e), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE) * L[box] * np.float32(q["own"] * own)
+    if q["lamps"]:
+        P = P + sum(F.contour(c, M, *l) for l in q["lamps"])[box][..., None] * F.RIM * np.float32(.5 * own)
+    im[box] = im[box] * (1 - m) + P * m
+
+
+def cast(c, M, s):
+    """the product's shape as a shadow, s px soft"""
+    m = cv2.warpAffine(F.mask(c["mask"]), np.float32(M * .25), (W // 4, H // 4), flags=cv2.INTER_LINEAR)
+    return cv2.resize(cv2.GaussianBlur(m, (0, 0), s / 4), (W, H), interpolation=cv2.INTER_LINEAR)
+
+
+def lettered(f, s, dur, t0, g):
+    """words over a shot on a coloured ground: ink on a light one"""
+    if dark(g):
+        return over(f, s, dur, t0)
+    back, front = letters(s, dur, t0)
+    return (lambda t, u: on(f(t, u), F.mx(back(t, 900) if back else None, front(t) if front else None), g)) if back or front else f
+
+
+def tile(out, im, x, y, w, h, deg=0., k=1., shade=0., far=1.):
+    """a picture laid into `out` as a print: its middle at x, y, turned by `deg`, k its opacity, shade its shadow, far how high it still is over the paper"""
+    a = np.radians(deg)
+    n, e, g = np.cos(a), np.sin(a), 90 if shade else 0
+    bw, bh = abs(n) * w / 2 + abs(e) * h / 2 + 3, abs(e) * w / 2 + abs(n) * h / 2 + 3
+    x0, x1, y0, y1 = int(max(0, x - bw - g)), int(min(W, x + bw + g)), int(max(0, y - bh - g)), int(min(H, y + bh + g * 1.6))
+    if x1 - x0 < 2 or y1 - y0 < 2 or k <= 0:
+        return
+    box = np.s_[y0:y1, x0:x1]
+    X, Y = XF[box] - np.float32(x), YF[box] - np.float32(y)
+    if shade:          # soft, so every fourth pixel is enough
+        u, v, z = X[::4, ::4], Y[::4, ::4] - 16 - 26 * far, 9 + 20 * far
+        dim = np.float32(1 - shade * k * bar(w / 2 - 6 - np.abs(u * n + v * e), z) * bar(h / 2 - 6 - np.abs(v * n - u * e), z))
+        out[box] *= cv2.warpAffine(dim, np.float32([[4, 0, 0], [0, 4, 0]]), (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[..., None]
+    sc = max(w / W, h / H)
+    cx, cy = W / 2, min(max(950, h / sc / 2), H - h / sc / 2)
+    if sc < .55:          # halved first, or fine lines shimmer
+        im, sc, cx, cy = cv2.resize(im, (W // 2, H // 2), interpolation=cv2.INTER_AREA), sc * 2, cx / 2, cy / 2
+    M = np.float32([[sc * n, -sc * e, x - x0 - sc * (n * cx - e * cy)], [sc * e, sc * n, y - y0 - sc * (e * cx + n * cy)]])
+    P = cv2.warpAffine(im, M, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    m = np.float32(np.clip(w / 2 - np.abs(X * n + Y * e) + .5, 0, 1) * np.clip(h / 2 - np.abs(Y * n - X * e) + .5, 0, 1) * k)[..., None]
+    out[box] = out[box] * (1 - m) + P * m
+
+
+PRINTS = [(315, 560, 540, 700, -3.2), (800, 1360, 520, 680, 2.6), (800, 500, 460, 610, 3.4), (300, 1400, 480, 640, -2.2)]          # middle x, y, width, height, degrees
+
+
+def collage(s, dur, t0):
+    """prints laid down one after another, the last one large in the middle"""
+    ps = parts(s, (3, 4, 5), dur, t0)
+    g, step = ground(s.get("ground", "bone")), s.get("step", .375)
+    at = PRINTS[:len(ps) - 1] + [(550, 965, 660, 880, -.8)]
+    S["cues"] += [(t0 + i * step, "land") for i in range(1, len(ps)) if i * step < dur]
+
+    def f(t, u):
+        out = paper(g)
+        for i, (h, (x, y, w, v, a)) in enumerate(zip(ps, at)):
+            q = u - i * step + (.1 if i else .5)          # the first one is just coming to rest: the shot never starts on an empty ground
+            if q > 0:
+                p = eo(cl(q / .6))
+                k = (1 + (.035 + .012 * i) * u / dur) * (1 + .10 * (1 - p))          # the upper ones come a little nearer: depth
+                tile(out, h(t, u), 540 + (x - 540) * k, 960 + (y - 960) * k + 50 * (1 - p), w * k, v * k, a + (1 - p) * (3 if i % 2 else -3), ss(cl(q / .09)), .5, 1.2 - p)
+        return out
+    return lettered(f, s, dur, t0, g)
+
+
+def floating(s, dur, t0):
+    """the cut-out product hangs a little tilted in the air, its shadow breathing on the floor"""
+    c = solo(s)
+    if not c:
+        return product(plain(s), dur, t0)
+    g, lamp, src, d = ground(s.get("ground", "bone")), lamps(s, dur), source(s, dur), side(s)
+    mv, (T0, T1), floor = MOVES[s.get("move", "drift")][0](dur), s.get("size", [720, 780]), 1500
+    x0, y0, x1, y1 = c["bx"]
+    fits = min(1, 860 / (free(c, max(T0, T1)) * max(y1 - y0, np.hypot(x1 - x0, .3 * (y1 - y0)))))
+    back, front = letters(s, dur, t0)
+
+    def f(t, u):
+        q, L = lamp(u)
+        k = free(c, lerp(T0, T1, mv(u))) * fits
+        y, half = s.get("y", 900) + 26 * np.sin(1.9 * u + .4) + 150 * np.exp(-2.6 * u), k * (y1 - y0) / 2
+        im, off = wall(g, L, floor), max(0, floor - y - half) / 300
+        stand(im, 540 + 20 * d, floor + 14, k * (x1 - x0) * (.82 + .14 * off), d, 1 / (1 + .45 * off), 1.3 + off)
+        if back:
+            im = on(im, back(t, y - half + 30), g, .8)
+        put(im, c, seat(c, k, 540, y, d * (7.5 + 2.6 * np.sin(1.35 * u + .8))), q, L, src(c, u))
+        return on(im, front(t), g) if front else im
+    return f
+
+
+def lineup(s, dur, t0):
+    """one product becomes a row: the others step out from behind it, a pair on each beat"""
+    cs = [solo(p) for p in s.get("parts") or [s] * 5]
+    if not cs[0]:
+        return product(plain(s), dur, t0)
+    g, lamp, src, step, d = ground(s.get("ground", "bone")), lamps(s, dur), source(s, dur), s.get("step", .5), side(s)
+    (T0, T1), foot = s.get("size", [700, 660]), s.get("y", 1260)
+    ks = [free(c, 1) for c in cs]
+    ws, hs = [k * (c["bx"][2] - c["bx"][0]) for k, c in zip(ks, cs)], [k * (c["bx"][3] - c["bx"][1]) for k, c in zip(ks, cs)]
+    w, h = max(ws), max(hs)
+    flat = w > 1.35 * h          # shoes and cars stand one over the other
+    fits = min(1, (820 if flat else 470) / (max(T0, T1) * w))
+    back, front = letters(s, dur, t0)
+    S["cues"] += [(t0 + i * step, "land") for i in range(1, len(cs) // 2 + 1) if i * step < dur]
+
+    def f(t, u):
+        q, L = lamp(u)
+        T = lerp(T0, T1, ss(cl(u / dur))) * fits
+        im = wall(g, L, 2300 if flat else foot)
+        if back:
+            im = on(im, back(t, foot - T * h + 12), g, .8)
+        pics = {id(c): src(c, u) for c in cs}
+        for i in reversed(range(len(cs))):
+            n = (i + 1) // 2          # how many places from the middle, and how far back
+            p = eo(prog(u, n * step - .1, .8)) if i else 1
+            if p > 0:
+                z, o = T * .9 ** n, (d if i % 2 else -d) * p
+                x, y = (540, foot - 290 + o * n * T * h * 1.12 + z * hs[i] / 2) if flat else (540 + o * min((0, 1, 1.78)[n] * T * w, (0, 404, 690)[n]), foot - 30 * n * p)
+                stand(im, x, y, z * ws[i], d)
+                put(im, cs[i], seat(cs[i], z * ks[i], x, y, 0, 1), q, L, pics[id(cs[i])], 1 - .2 * n * p)
+        return on(im, front(t), g) if front else im
+    return f
+
+
+def shadow(s, dur, t0):
+    """not the product yet: only its shadow, long and soft, on a coloured wall"""
+    c = solo(s)
+    if not c:
+        return product({**plain(s), "light": "silhouette"}, dur, t0)
+    g, lamp, d = ground(s.get("ground", "clay")), lamps(s, dur, "sweep", 1.7), side(s)
+    mv, (T0, T1) = MOVES[s.get("move", "drift")][0](dur), s.get("size", [1150, 1250])
+    x0, y0, x1, y1 = c["bx"]
+    most = min(860 / (x1 - x0), 1280 / (y1 - y0))
+    y = s.get("y") or (1980 if 1.18 * min(free(c, T0), most) * (y1 - y0) > 760 else 1400)          # a tall one grows out of the lower edge of the frame, a flat one lies on the wall
+    far = np.float32(np.clip((y - YF[:, :1]) / 1400, 0, 1))
+
+    def f(t, u):
+        q, L = lamp(u)
+        p = mv(u)
+        k, lean = min(free(c, lerp(T0, T1, p)), most), d * lerp(.42, .16, p)          # the lamp climbs: the shadow stands up
+        M = np.float32([[k, -lean * k * 1.18, 0], [0, k * 1.18, 0]])
+        M[:, 2] = np.float32([540 - d * lerp(230, 70, p), y]) - M[:, :2] @ np.float32([(x0 + x1) / 2, y1])
+        sh = (cast(c, M, 10) * (1 - far) + cast(c, M, 40) * far)[..., None]          # sharp where it starts, soft where it ends
+        return g * (L * (1 - .86 * sh) + .05)
+    return over(f, s, dur, t0)
+
+
+def plinth(s, dur, t0):
+    """the cut-out product rises into the picture on a round plinth"""
+    c = solo(s)
+    if not c:
+        return product(plain(s), dur, t0)
+    g, lamp, src, d = ground(s.get("ground", "bone")), lamps(s, dur), source(s, dur), side(s)
+    (T0, T1), low = s.get("size", [640, 670]), s.get("y", 1330)
+    x0, y0, x1, y1 = c["bx"]
+    back, front = letters(s, dur, t0)
+
+    def f(t, u):
+        q, L = lamp(u)
+        k = min(free(c, lerp(T0, T1, ss(cl(u / dur)))), 760 / (x1 - x0))
+        w, y = k * (x1 - x0), low + 620 * (1 - eo(cl((u + .2) / 1.5)))
+        rx = min(470, max(300, w * .66))
+        ry = rx * .13
+        im, X, Y = wall(g, L, 1700), (XF[:1] - 540) / rx, YF[:, :1] - y
+        if back:
+            im = on(im, back(t, y - k * (y1 - y0) + 12), g, .8)
+        im *= np.float32(1 - .30 * bar(1.1 - np.abs(X - .12 * d), .08) * bar(Y + 10, 40))[..., None]          # its shadow on the wall
+        a, b, e = int(540 - rx - 2), int(540 + rx + 2), int(max(0, min(H, y - ry - 2)))
+        box = np.s_[e:, a:b]
+        X, Y, own = X[:, a:b], Y[e:], (.45 + .62 * np.minimum(L[box], 1.3)) * g
+        body, top = np.clip(Y + .5, 0, 1) * np.clip((1 - np.abs(X)) * rx + .5, 0, 1), np.clip((1 - np.sqrt(X * X + (Y / ry) ** 2)) * ry + .5, 0, 1)
+        turn = (.46 + .52 * np.exp(-((X + .42 * d) / .55) ** 2) - .14 * bar(X * d - .72, .10)) * (1 - .25 * np.clip(Y / 700, 0, 1))          # light goes round it
+        lid = 1.12 - .55 * np.exp(-(X * rx / (w * .52)) ** 2 - ((Y - 6) / 11) ** 2) - .30 * np.exp(-((X * rx - 40 * d) / (w * .7)) ** 2 - ((Y - 8) / 26) ** 2)
+        im[box] = im[box] * np.float32((1 - body) * (1 - top))[..., None] + own * np.float32(turn * body * (1 - top) + lid * top)[..., None]
+        put(im, c, seat(c, k, 540, y + 8, 0, 1), q, L, src(c, u))
+        return on(im, front(t), g) if front else im
+    return f
+
+
+def seen(s, dur, t0, size):
+    """the product and where the camera put it: f(t, u) -> (picture, M). In its own set, or on a ground when one is asked for or its set cannot show it whole"""
+    c, x, got = pick(s.get("clip", "lead")), solo(s), {}
+    (T0, T1), y, mv, src = s.get("size", size), s.get("y", 1000), MOVES[s.get("move", "drift")][0](dur), source(s, dur)
+    if x and ("ground" in s or c["wide"]):
+        g, lamp = ground(s.get("ground", "bone")), lamps(s, dur)
+        x0, y0, x1, y1 = x["bx"]
+
+        def f(t, u):
+            q, L = lamp(u)
+            k = min(free(x, lerp(T0, T1, mv(u))), 900 / (x1 - x0))
+            foot, M = y + k * (y1 - y0) / 2, seat(x, k, 540, y)
+            im = wall(g, L, foot)
+            stand(im, 540, foot, k * (x1 - x0), side(s))
+            put(im, x, M, q, L, src(x, u))
+            return im, M
+        return x, g, f
+
+    def see(t, M):
+        got["M"] = M
+        return np.zeros((H, W), np.float32)
+    f = F.prod(c, T0, T1, dur, at=(.5, .5), y=y, ts=s.get("from", 0.), clock=SPEEDS[s.get("speed", "normal")][0](dur), lit=LIGHTS[s.get("light", "sun")][0](side(s)), front=see, ease=mv)
+    return c, None, lambda t, u: (f(t, u), got["M"])
+
+
+def along(c, g, t, x, y):
+    """a place on the product (0 to 1 in its box, as the clip begins), carried along to second t when the footage moves"""
+    x0, y0, x1, y1 = c["bx"]
+    P = np.float32([lerp(x0, x1, x), lerp(y0, y1, y)])
+    if c["track"] is None or g is not None:
+        return P
+    i = F.index(c, t)
+    j = min(int(i), len(c["track"]) - 2)
+    A = lerp(c["track"][j], c["track"][j + 1], i - j).reshape(2, 3)
+    return np.float32(A[:, :2] @ P + A[:, 2])
+
+
+def arch(s, dur, t0):
+    """a picture seen through an opening in a coloured wall; `open`: seconds in which the opening grows to the full screen"""
+    inner = part({k: v for k, v in s.get("picture", {}).items() if k != "type"}, dur, t0)
+    g, op, form, d = ground(s.get("ground", "clay")), s.get("open"), s.get("form", "arch"), side(s)
+    r, ya, yb, near = {"arch": (350, 790, 1440, .8), "circle": (430, 930, 930, .8), "pill": (330, 690, 1250, .72)}[form]
+    back, front = letters(s, dur, t0)
+
+    def hole(X, Y, a, b, R):
+        """px outside the opening, less than zero inside"""
+        z = np.sqrt(X * X + (np.maximum(a - Y, 0) + (0 if form == "arch" else np.maximum(Y - b, 0))) ** 2) - R
+        return np.maximum(z, Y - b) if form == "arch" else z
+
+    def f(t, u):
+        im, k = inner(t, u), eio(cl(u / op)) if op else 0
+        if k >= 1:
+            return im
+        z = lerp(near, 1, k)
+        a, b, R = lerp(ya, 960, k), lerp(yb, 2300 if form == "arch" else 960, k), lerp(r, 1150, k)
+        x0, x1, y0, y1 = int(max(0, 538 - R)), int(min(W, 542 + R)), int(max(0, a - R - 2)), int(min(H, b + 2 + (0 if form == "arch" else R)))
+        im = cv2.warpAffine(np.float32(im), np.float32([[z, 0, 540 * (1 - z) - x0], [0, z, 950 * (1 - z) - y0]]), (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        X, Y, box = XF[y0:y1, x0:x1] - 540, YF[y0:y1, x0:x1], np.s_[y0:y1, x0:x1]
+        A, e = np.clip(.5 - hole(X, Y, a, b, R), 0, 1)[..., None], hole(X - 9 * d, Y - 13, a, b, R)
+        face = np.clip(e + .5, 0, 1)[..., None] * np.float32(1 - k)          # the wall is thick: its inner face on the side of the light, and the shadow it throws on the picture
+        im = im * np.float32(1 - .6 * (1 - k) * bar(e + 34, 18))[..., None] * (1 - face) + g * .34 * face
+        out = g * np.float32(.80 + .30 * np.exp(-((XF[:1] + d * 320 - 540) / 800) ** 2) * np.exp(-((YF[:, :1] - 500) / 1000) ** 2))[..., None]
+        if back or front:
+            out = on(out, F.mx(back(t, ya - r - 50) if back else None, front(t) if front else None) * (1 - k), g)
+        out[box] = out[box] * (1 - A) + im * A
+        return out
+    return f
+
+
+def slot(s, dur, t0):
+    """a narrow band in a coloured wall travels over a picture, then opens to the whole of it"""
+    inner = part({k: v for k, v in s.get("picture", {}).items() if k != "type"}, dur, t0)
+    g, op, up = ground(s.get("ground", "accent-dark")), min(s.get("open") or .8, .8 * dur), s.get("way", "rows") == "columns"
+    v, long, mid = (XF[:1], W, 540) if up else (YF[:, :1], H, s.get("y", 960))
+    go = max(.1, dur - op - .25)          # whole for a moment before the next cut
+
+    def f(t, u):
+        k = eio(prog(u, go, op))
+        n, o = lerp((80 if up else 130) * eo(cl((u + .3) / .7)), long, k), mid - (1 - ss(cl(u / go))) * (190 if up else 280)
+        A = np.float32(np.clip(n - np.abs(v - o) + .5, 0, 1))[..., None]
+        edge = np.float32(1 - .5 * (1 - k) * (1 - bar(v - o + n - 26, 13)))[..., None]          # the wall is thick: it throws a shadow into the slot
+        return paper(g) * (1 - A) + inner(t, u) * edge * A
+    return lettered(f, s, dur, t0, g)
+
+
+def compare(s, dur, t0):
+    """one framing in two states: a hairline passes over it, rests in the middle, and goes on"""
+    a, b = parts(s, (2,), dur, t0)
+    v, n = (YF[:, :1, None], H) if s.get("way") == "rows" else (XF[:1, :, None], W)
+    cut = (lambda i, j: np.s_[i:j]) if n == H else lambda i, j: np.s_[:, i:j]
+
+    def f(t, u):
+        x = n * (1.01 - .5 * eio(cl(u / (.4 * dur))) - .03 * u / dur - .5 * eio(prog(u, .62 * dur, .36 * dur)))
+        old, out, i, j = a(t, u), b(t, u).copy(), int(min(n, max(0, x - 3))), int(min(n, max(0, x + 5)))
+        out[cut(0, i)] = old[cut(0, i)]
+        if j > i:          # the line itself, finer than a pixel
+            q = cut(i, j)
+            m, l = np.clip(x - v[q] + .5, 0, 1), np.clip(1.6 - np.abs(v[q] - x), 0, 1) * .8
+            out[q] = (old[q] * m + out[q] * (1 - m)) * (1 - l) + F.INK * l
+        return out
+    return over(f, s, dur, t0)
+
+
+def contact(s, dur, t0):
+    """a contact sheet: a pen goes round the middle frame, the first part, and the camera dives into it"""
+    ps = parts(s, (3, 4), dur, t0)
+    g, d, pen = ground(s.get("ground", "paper")), side(s), ground(S["spec"].get("accent") or "#D8362A")
+    w, h, dx, dy, sheet = 318, 565, 332, 639, []
+    a = np.linspace(0, 1, 260)
+    th, sq = 2 * np.pi * 1.06 * a - 2.2, lambda v: np.sign(v) * np.abs(v) ** .42
+    loop = np.stack([sq(np.cos(th)) * (w / 2 + 20 + 9 * np.sin(2.3 * th + 1) + 14 * a), sq(np.sin(th)) * (h / 2 + 20 + 8 * np.sin(1.7 * th) + 12 * a)], 1)          # drawn by a hand
+
+    def laid():
+        """the sheet as it was printed, three moments of each part. It holds still, so it is drawn once"""
+        if not sheet:
+            big = np.zeros((2 * H, W + 400, 3), np.float32) + g
+            ims = [[cv2.resize(np.float32(p(t0 + dur * q, dur * q)), (w, h), interpolation=cv2.INTER_AREA) for q in (.1, .5, .9)] for p in ps]
+            for r in range(5):
+                y = H + (r - 2) * dy - h // 2
+                big[max(0, y - 28):y + h + 28] = (.012, .012, .013)
+                for k in range(5):
+                    x = 740 + (k - 2) * dx - w // 2
+                    u, v = max(0, -x), min(w, W + 400 - x)
+                    big[y:y + h, x + u:x + v] = ims[(r - 2) % len(ps)][(k + 1) % 3][:, u:v]
+            sheet.append(big)
+        return sheet[0]
+
+    def f(t, u):
+        p, live = eio(prog(u, .5 * dur, .32 * dur)), ps[0](t, u)
+        if p >= 1:
+            return live
+        z, r = (W / w) ** p * (1 + .05 * u / dur * (1 - p)), np.radians(-3.2 * d * (1 - p))
+        n, e, x, y = z * np.cos(r), z * np.sin(r), lerp(540 + 30 * d * (1 - u / dur), 540, p), lerp(950, 960, p)
+        out = cv2.warpAffine(laid(), np.float32([[n, -e, x - n * 740 + e * H], [e, n, y - e * 740 - n * H]]), (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        tile(out, live, x, y, w * z, h * z, np.degrees(r))
+        i = int(eio(prog(u, .1 * dur, .3 * dur)) * len(loop))
+        if i > 1:
+            c = np.zeros((H, W), np.uint8)
+            cv2.polylines(c, [((loop[:i] @ np.float32([[n, e], [-e, n]]) + (x, y)) * 16).round().astype(np.int32)], False, 255, int(round(7 * z)), cv2.LINE_AA, 4)
+            k = (c.astype(np.float32) * (.92 / 255 * (1 - p)))[..., None]
+            out = out * (1 - k) + pen * k
+        return out
+    return lettered(f, s, dur, t0, g)
+
+
+def loupe(s, dur, t0):
+    """the product whole, and a round glass that travels over it and shows twice the detail"""
+    c, g, base = seen(s, dur, t0, (880, 840))
+    (ax, ay), (bx, by) = ends(s.get("at", ["shoulder", "low"]))
+    R, ck = 205, SPEEDS[s.get("speed", "normal")][0](dur)
+    back, front = letters(s, dur, t0)
+
+    def f(t, u):
+        im, M = base(t, u)
+        p = ss(cl((u / dur - .1) / .85))
+        now = 0 if c["moving"] and g is not None else s.get("from", 0.) + ck(u)
+        P = along(c, g, now, lerp(ax, bx, p), lerp(ay, by, p))
+        x, y = [float(v) for v in M[:, :2] @ P + M[:, 2]]
+        r, a, b, e, h = R * eo(cl((u + .1) / .55)), int(max(0, x - R - 70)), int(min(W, x + R + 70)), int(max(0, y - R - 70)), int(min(H, y + R + 110))
+        if b - a > 8 and h - e > 8:
+            box, src = np.s_[e:h, a:b], F.frame(c, now)
+            X, Y = XF[box] - np.float32(x), YF[box] - np.float32(y)
+            look = lambda z, src=src: cv2.warpAffine(src, np.float32(np.c_[M[:, :2] * z, np.float32([x - a, y - e]) - M[:, :2] @ P * z]), (b - a, h - e), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+            lit = np.clip(F.blur(im[box].mean(2), 60) / (F.blur(look(1).mean(2), 60) + .02), .05, 1.6)[..., None]          # as much light as lies on the product there
+            big, D = look(2) * lit, np.sqrt(X * X + Y * Y)
+            if g is not None:          # cut out: past the edge of the product the glass shows the ground
+                A = np.clip(look(2, F.mask(c["mask"])), 0, 1)[..., None]
+                big = big * A + g * .9 * (1 - A)
+            m, rim = np.clip(r - D + .5, 0, 1)[..., None], np.clip(1.7 - np.abs(D - r), 0, 1)[..., None] * .85
+            under = im[box] * np.float32(1 - .55 * bar(r + 6 - np.sqrt(X * X + (Y - 30) ** 2), 20))[..., None]
+            im[box] = (under * (1 - m) + big * m) * (1 - rim) + F.INK * rim
+        if back or front:
+            w = F.mx(back(t, 500) if back else None, front(t) if front else None)
+            im = F.typ(im, w) if g is None else on(im, w, g)
+        return im
+    return f
+
+
+def callouts(s, dur, t0):
+    """thin lines draw themselves from places on the product to small words over and under it"""
+    c, g, base = seen(s, dur, t0, (660, 620))
+    marks = s.get("marks") or [{"at": p, "text": f"$note{i + 1}"} for i, p in enumerate((["top", [.82, .58], [.2, .74]])[:len(S["spec"]["notes"])])]
+    x0, y0, x1, y1 = c["bx"]
+    ms = [(*ends(m["at"])[0], words(m["text"]).upper()) for m in marks]
+    level = [sum((b < .5) == (y < .5) for _, b, _ in ms[:i]) for i, (_, y, _) in enumerate(ms)]          # each word on a height of its own
+    ups, ck = sum(y < .5 for _, y, _ in ms), SPEEDS[s.get("speed", "normal")][0](dur)
+    back, front = letters(s, dur, t0)
+    at = lambda *v: tuple(int(x * 16) for x in v)
+
+    def f(t, u):
+        im, M = base(t, u)
+        z, L = np.zeros((H, W), np.uint8), [back(t, 500) if back else None, front(t) if front else None]
+        pts = [[float(v) for v in M[:, :2] @ along(c, g, s.get("from", 0.) + ck(u), fx, fy) + M[:, 2]] for fx, fy, _ in ms]
+        top = min([max(M[1, 1] * min(y0, c.get("top", y0)) + M[1, 2] - 110, 360 + 120 * (ups - 1))] + [y - 90 for (_, y), m in zip(pts, ms) if m[1] < .5])          # over a hand too, but never under the buttons of the apps
+        foot = min(M[1, 1] * y1 + M[1, 2] + 170, 1520 - 120 * (len(ms) - ups - 1))
+        for i, ((fx, fy, txt), n, (x, y)) in enumerate(zip(ms, level, pts)):
+            a, up = .2 + .35 * i, fy < .5
+            p, q = eo(prog(u, a, .3)), eio(prog(u, a + .05, .6))
+            end = top - 120 * n if up else foot + 120 * n
+            if p > 0:
+                cv2.circle(z, at(x, y), int(12 * p * 16), 255, 2, cv2.LINE_AA, 4)
+                cv2.circle(z, at(x, y), int(4 * p * 16), 255, -1, cv2.LINE_AA, 4)
+            if q > 0:
+                b = y + (-12 if up else 12)
+                cv2.line(z, at(x, b), at(x, lerp(b, end, q)), 235, 2, cv2.LINE_AA, 4)
+            w = F.width(txt, 46, 46 * .42, True) / 2
+            for (gx, gy, _), m, (X, _) in zip(ms, level, pts):          # a longer line that would run through this word pushes it aside
+                if (gy < .5) == up and m > n:
+                    x += (-1 if gx >= fx else 1) * max(0, w + 22 - abs(X - x))
+            L.append(F.lab(txt, 46, min(max(x, 70 + w), 1010 - w), end + (-24 if up else 58), t, t0 + a + .4))
+        z = z.astype(np.float32) / 255
+        if g is None:          # white lines have to show on a white bottle too
+            im = im * (1 - np.maximum(.5 * np.minimum(1, 5 * F.blur(z, 9)), .55 * np.minimum(1, 4 * F.blur(F.mx(*L), 26))))[..., None]
+        L = F.mx(z, *L)
+        return F.typ(im, L) if g is None else on(im, L, g)
+    return f
+
+
 _any = {"shot", "t", "center", "in", "in_time", "type", "focus", "turn", "hit", "sound", "note"}
 _prod = {"clip", "size", "at", "y", "slide", "from", "speed", "sway", "dust", "light", "side", "move", "land"}
+_cut = {"clip", "size", "y", "from", "speed", "light", "side", "ground"}
 SHOTS = {
     "product": (product, "the product in its own set", _prod),
     "material": (material, "a texture clip in close-up; without that clip, a macro of the product", {"clip", "zoom", "at", "light", "side", "level", "speed", "move", "from"}),
@@ -444,6 +915,17 @@ SHOTS = {
     "inset": (inset, "a small sharp frame over a soft dark picture. `box`: left, right, top, bottom in px", {"parts", "box"}),
     "page": (page, "a picture in a frame on paper. `box`: left, right, top, bottom in px", {"picture", "box", "ground", "open"}),
     "card": (card, "words on a plain ground, or letters filled with a picture", {"ground", "fill"}),
+    "callouts": (callouts, "thin lines draw themselves from the product to small words. `marks`: up to four of {at, text}; left out, the notes", _cut | {"move", "marks"}),
+    "loupe": (loupe, "a round glass travels over the whole product and shows twice the detail; `at`: from where to where", _cut | {"move", "at"}),
+    "compare": (compare, "one framing in two states (before and after, night and day): a hairline passes from the first to the second", {"parts", "way"}),
+    "lineup": (lineup, "one product becomes a row of five, a pair more on each beat. `parts`: three or five product clips, the middle one first", _cut | {"parts", "step"}),
+    "plinth": (plinth, "the cut-out product rises into the picture on a round plinth", _cut),
+    "float": (floating, "the cut-out product hangs tilted in the air over its own shadow", _cut | {"move"}),
+    "shadow": (shadow, "not the product yet: only its long shadow on a coloured wall", (_cut | {"move"}) - {"from", "speed"}),
+    "arch": (arch, "a picture through an opening in a coloured wall. `form`: arch, circle, pill; `open`: seconds in which it grows to the full screen", {"picture", "ground", "form", "open", "side"}),
+    "slot": (slot, "a narrow band travels over a hidden picture, then opens to the whole in `open` seconds. `way`: rows, columns", {"picture", "ground", "open", "way", "y"}),
+    "collage": (collage, "three to five prints laid one over another on the beat, the last one large in the middle", {"parts", "step", "ground"}),
+    "contact": (contact, "a contact sheet of three or four parts: a pen marks the first one and the camera dives into it", {"parts", "ground", "side"}),
 }
 
 
@@ -512,6 +994,20 @@ def proof(cut):
         for key, ok in (("way", ("rows", "columns")), ("side", ("left", "right", -1, 1))):
             if s.get(key, ok[0]) not in ok:
                 bad(i, f'{key} is "{ok[0]}" or "{ok[1]}"')
+        if s.get("form", "arch") not in ("arch", "circle", "pill"):
+            bad(i, 'form is "arch", "circle" or "pill"')
+        if k == "callouts":
+            ms = s.get("marks", [])
+            if not (isinstance(ms, list) and len(ms) <= 4 and all(isinstance(m, dict) and set(m) == {"at", "text"} for m in ms)):
+                bad(i, 'marks are up to four places with a word each, like [{"at": "top", "text": "$note1"}, {"at": [0.8, 0.4], "text": "steel"}]')
+            for m in ms:
+                if isinstance(m["at"], str):
+                    known(i, "at", m["at"], POINTS)
+                elif not (isinstance(m["at"], list) and len(m["at"]) == 2 and all(num(v) and 0 <= v <= 1 for v in m["at"])):
+                    bad(i, "at of a mark is a name from `list points` or [x, y] from 0 to 1 inside the product's box")
+                words(m["text"])
+            if not ms and not F.S["spec"]["notes"]:
+                bad(i, "callouts need words: notes in the brief, or marks of their own")
         for key, low in (("t", 0), ("slide", -9999), ("sway", 0), ("dust", 0), ("gap", 0), ("in_time", 0), ("focus", 0), ("step", .03), ("open", .1), ("y", -9999)):
             if key in s and not (num(s[key]) and s[key] >= low or key == "open" and s[key] in (None, False)):
                 bad(i, f"{key} is one number" + (f", {low} or more" if low >= 0 else ""))
@@ -535,7 +1031,7 @@ def proof(cut):
         if "clip" in s and not (isinstance(s["clip"], int) and not isinstance(s["clip"], bool) or s["clip"] in ("near", "wide", "lead")):
             bad(i, 'clip is a number from 0, or "near", "wide", "lead"')
         n = len(F.S["spec"].get("product", []))
-        if isinstance(s.get("clip"), int) and k in ("product", "stage", "worlds") and n and not 0 <= s["clip"] < n:
+        if isinstance(s.get("clip"), int) and k != "material" and n and not 0 <= s["clip"] < n:
             bad(i, f'there is no product clip {s["clip"]}; they are numbered 0 to {n - 1}')
         if k == "material" and not (isinstance(s.get("clip", 0), int) and 0 <= s.get("clip", 0) < 5):
             bad(i, "a texture clip is a number from 0 to 4")
@@ -574,6 +1070,10 @@ def proof(cut):
             if num(x.get("size")) and x["size"] < 10:
                 bad(i, "type: size is the height of the letters in px, 10 or more")
             None if is_drawn else words(x.get("text", "$word"))
+            if x.get("label") and x.get("style") in ("lines", "read", "block", "echo"):
+                bad(i, f'type: "{x["style"]}" grows upwards, into its own "label"; leave the label out or give it an entry of its own')
+        if k == "lineup" and "parts" in s and not (len(s["parts"]) in (3, 5) and all(x.get("shot", "product") == "product" for x in s["parts"])):
+            bad(i, 'parts of a lineup are three or five products, the middle one first, like [{"clip": 0}, {"clip": 1}, {"clip": 2}]')
         for x in [*s.get("parts", []), *[s[y] for y in ("base", "picture", "fill") if isinstance(s.get(y), dict)]]:
             if "sound" in x:
                 bad(i, "a sound belongs to the shot itself, not to a picture inside it")
@@ -622,7 +1122,7 @@ def shelves():
         "type": {k: v[1] for k, v in TYPE.items()},
         "tempos": {k: v[1] for k, v in director.TEMPO.items()},
         "looks": {k: v[1] for k, v in LOOKS.items()},
-        "grounds": {k: "" for k in [*GROUNDS, "accent", "accent-dark", "#RRGGBB"]},
+        "grounds": {**{k: v[1] for k, v in GROUNDS.items()}, "accent": "the brief's accent colour, softened", "accent-dark": "the same, nearly black", "#RRGGBB": "any colour of your own"},
         "points": {k: f"{v[0]:.2f} across, {v[1]:.2f} down the product" for k, v in POINTS.items()},
         "fonts": {f[:-4]: "" for f in sorted(F.os.listdir(F.os.path.join(F.BANK, "fonts"))) if f.endswith(".ttf")},
     }
@@ -672,21 +1172,27 @@ def sample(kind, name):
     m = dict(shot="material", clip=0)
     near = {**p, "size": [1450, 1350], "at": ["top", "shoulder"]}
     t, look = 1.3, "natural"
-    b = {"lights": {**p, "light": name}, "looks": p, "type": {**p, "type": [dict(text="$word", style=name, place="behind" if name in ("settle", "rise", "track", "line", "stamp", "halves", "wipe", "type") else "front", **{"in": .1})]}}.get(kind, p)
+    b = {"lights": {**p, "light": name}, "looks": p, "type": {**p, "type": [dict(text="$word", style=name, place="behind" if name in ("settle", "rise", "track", "line", "stamp", "halves", "wipe", "type", "tall", "gleam", "between", "pour", "dots", "tag", "echo") else "front", **{"in": .1})]}}.get(kind, p)
     if kind == "looks":
         look = name
-    if kind == "type" and name in ("side", "label", "count", "ghost"):
-        b["type"][0].update({"side": dict(x=120, y=960), "label": dict(y=300, text="$kind"), "count": dict(y=420, text="$date"), "ghost": dict(y=420)}[name])
+    if name in ("louvres", "climb", "showroom", "flood"):           # half-way in, or they look like any bright light
+        t = .6
+    if kind == "type":
+        b["type"][0].update({"side": dict(x=120, y=960), "label": dict(y=300, text="$kind"), "count": dict(y=420, text="$date"), "ghost": dict(y=420), "circle": dict(y=1000, size=125), "marquee": dict(y=600, size=170),
+                             "lines": dict(text="$line", y=560), "read": dict(text="$line", y=560), "block": dict(text="$line", y=700, size=80), "roll": dict(text="$date" if S["spec"].get("date") else "2027", y=560),
+                             "swap": dict(text=" / ".join([S["spec"]["word"], *S["spec"]["notes"]]), y=560, size=230)}.get(name, {}))
     if kind == "shots":
         b = {"material": m, "air": {}, "stage": dict(ground="bone"), "worlds": dict(parts=[m, {**m, "clip": 1}], type=[dict(text="$word", place="behind")]), "panels": dict(parts=[m, near, {**m, "clip": 1}], step=.3),
              "split": dict(parts=[near, m]), "grid": dict(parts=[near, m, p, {**m, "clip": 1}], step=.2), "reel": dict(parts=[m, near, p]), "inset": dict(parts=[m, p]), "page": dict(picture=p, type=[dict(text="$note1" if S["spec"]["notes"] else "$word", style="label", y=1530)]),
-             "card": dict(ground="accent-dark", fill=m, type=[dict(text="$word", size=420, y=1040)])}.get(name, p)
+             "card": dict(ground="accent-dark", fill=m, type=[dict(text="$word", size=420, y=1040)]), "callouts": dict(clip="lead") if S["spec"]["notes"] else dict(marks=[dict(at="top", text="$word")]), "loupe": {}, "float": {}, "plinth": {}, "lineup": {}, "shadow": {},
+             "compare": dict(parts=[{**p, "light": "moon"}, p]), "arch": dict(picture=p), "slot": dict(picture=p), "collage": dict(parts=[m, near, {**m, "clip": 1}, {**p, "light": "halo"}], step=.3), "contact": dict(parts=[p, m, {**m, "clip": 1}])}.get(name, p)
         b = {**b, "shot": name}
     old = {"shot": "material", "clip": 0} if kind == "cuts" else {**p, "light": "whisper"}
     if kind == "type":
-        t = .62
+        t = {"tall": .4, "lines": .5, "dots": .7, "roll": .7, "tag": .75, "read": .85, "swap": .9, "between": .95, "gleam": .95, "pour": 1., "block": 1., "marquee": 1., "echo": 1.1, "circle": 1.4}.get(name, .62)
         if name in MARKS:
-            t, b["type"] = 1.3, [dict(style=name, y=420 if name == "rule" else 960, size={"rule": 500, "box": 110, "corners": 130}.get(name), **{"in": .1})]
+            t, b["type"] = 1.3, [{"style": name, "size": {"rule": 500, "box": 110, "corners": 130}.get(name), "in": .1, "y": 960,
+                                  **{"rule": dict(y=420), "pointer": dict(x=640, y=900), "wave": dict(y=420), "ripples": dict(y=1000), "dial": dict(y=1000), "brackets": dict(y=1040), "cross": dict(x=700, y=860)}.get(name, {})}]
     if kind == "cuts":
         b = {**p, "in": name, "in_time": 1.0} if name != "cut" else p
         t = .45

@@ -38,23 +38,27 @@ The styles are starting points. The shot list is a plain JSON file, and every sh
 
 ## What is in the box
 
-**20 lights**, drawn over your own footage
+**38 lights**, drawn over your own footage
 
-![The same bottle under twenty different lights](docs/lights.jpg)
+![The same bottle under 38 different lights](docs/lights.jpg)
 
-**16 cuts**, from soft to fast
+**28 cuts**, from soft to fast
 
-![Sixteen ways to get from one shot to the next](docs/cuts.jpg)
+![28 ways to get from one shot to the next](docs/cuts.jpg)
 
-**12 looks**
+**25 looks**
 
-![The same shot in twelve colour grades](docs/looks.jpg)
+![The same shot in 25 colour grades](docs/looks.jpg)
 
-**Type that belongs to the picture**: twelve ways for a word to arrive, five drawn marks
+**Type that belongs to the picture**: 26 ways for a word to arrive, 11 drawn marks
 
 ![A word set behind the bottle in different ways](docs/type.jpg)
 
-Also: 12 kinds of shot, 7 camera moves, 7 tempos, 15 edit styles, 7 typefaces, 34 pieces of music with their lift and beat already measured, and a book on [cutting your own way](references/cuts.md). Any length from 6 to 180 seconds, 9:16.
+**23 kinds of shot**, from a plain close-up to a contact sheet the camera dives into
+
+![One bottle in 23 kinds of shot](docs/shots.jpg)
+
+Also: 12 camera moves, 25 coloured grounds, 7 tempos, 27 edit styles, 7 typefaces, 46 pieces of music with their lift and beat already measured, and a book on [cutting your own way](references/cuts.md). Any length from 6 to 180 seconds, 9:16.
 
 ## Install
 
@@ -112,7 +116,7 @@ scripts/test_film.py        its self-check, about two minutes
 scripts/test_build.py       the composer's self-check, about a minute
 scripts/build.py            composer: style + pack + copy + music -> HyperFrames project
 docs/                       the pictures of this page
-bank/                       edit styles, engine kit, music, sound effects, the film engine's 15 styles, 34 tracks and 7 typefaces
+bank/                       edit styles, engine kit, music, sound effects, the film engine's 27 styles, 46 tracks and 7 typefaces
 templates/product-20s/      a 20 s 9:16 teaser built from an asset pack (fictional speaker, music included)
 templates/vertical-15s/     a 15 s 9:16 type-only teaser for when there are no pictures
 templates/asset-builder/    renders a product pack in three.js for simple shapes

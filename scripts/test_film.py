@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Self-check for film.py on made-up material: python3 test_film.py   (two minutes on a desktop, much longer on a small laptop: run it in the background; also proves the install)
 
-test_film.py NAME runs one part only: fixed, free, clips, joins, shapes, sound, safety.
+test_film.py NAME runs one part only: fixed, free, bank, clips, joins, shapes, sound, safety.
 The worst pack on purpose: flat drawings as photos, no textures, no air, no date.
 """
 import json
@@ -102,6 +102,9 @@ def free(d):
                     ts, shown = [s["t"] for s in cut["shots"]] + [length], []
                     assert length >= 20 or ts[1] <= 3.01, f"{name} {length} s: {ts[1]} s until the first cut"
                     for s, a, b in zip(cut["shots"], ts, ts[1:]):
+                        if s["shot"] == "callouts":
+                            shown += sp0["notes"]
+                            assert b - a > 2.2, f"{name} {length} s: three words in {b - a:.2f} s"
                         for x in s.get("type", []):
                             if x.get("text", "").startswith(("$word", "$note")):
                                 word, out = cuts.words(x["text"]), x.get("out", b - a)
@@ -147,6 +150,7 @@ def free(d):
     for says, wrong in (("side is", dict(side="lft")), ("turn is", dict(turn=3)), ("slide is", dict(slide="50")), ("type is a list", dict(type={"text": "a"})), ("place is", dict(type=[{"text": "a", "place": "back"}])),
                         ("fill is a shot", dict(shot="card", fill="p.png")), ("box of a page", dict(shot="page", picture={}, box=[10, 20, 90, 80])), ("step is", dict(shot="panels", base={}, parts=[{}, {}, {}], step=0)), ("gap is", dict(shot="split", parts=[{}, {}], gap=900)),
                         ("zoom is", dict(shot="material", zoom=[1.2])), ("zoom is", dict(shot="material", zoom=1.2)), ("not percent", dict(at=[50, 40])), ("at is", dict(at=[])), ("at is", dict(at=.5)), ("land is", dict(move="pull", land=0)), ("way is", dict(shot="split", way="diagonal", parts=[{}, {}])),
+                        ("marks are up to", dict(shot="callouts", marks=[{"at": "top"}])), ("form is", dict(shot="arch", form="star", picture={})), ("parts of a lineup", dict(shot="lineup", parts=[{}, {}])), ("grows upwards", dict(type=[{"text": "a", "style": "echo", "label": "b"}])),
                         ("a sound belongs", dict(shot="split", parts=[{"sound": "hit"}, {}])), ('"in" is', dict(type=[{**word, "in": "0.3"}])), ('"out" is', dict(type=[{**word, "out": "end"}])), ('"size" is', dict(type=[{**word, "size": "big"}])), ("size is the height", dict(type=[{**word, "size": -5}])),
                         ("size is", dict(size=[900])), ("size is", dict(size="big")), ("clip is", dict(clip=None)), ('its start "t"', dict(t="x"))):
         try:
@@ -184,6 +188,28 @@ def free(d):
     for seed in range(1, 17):
         cut = director.plan({**sp0, "length": 24, "seed": seed}, film.styles()["noir"], film.tracks(), 3, 3, True, True, facts)
         assert not [s for s in cut["shots"] if s.get("clip") == 2 and s.get("light") in ("whisper", "silhouette", "eclipse")], f"seed {seed}: the outline is drawn across the fingers"
+
+
+def bank(d):
+    """every light, look, kind of shot and type style draws a picture; a written style keeps to its time and never leaves 0 to 1"""
+    spec, write = brief(d)
+    write(date="24.12")
+    for kind in ("lights", "looks", "shots", "type"):
+        out = os.path.join(d, kind + ".png")
+        run("show", spec, kind, "--out", out)
+        im, n = cv2.imread(out), len(engine()[1].shelves()[kind])
+        cols = im.shape[1] // 270
+        for i in range(n):
+            t = im[i // cols * 480 + 32:(i // cols + 1) * 480, i % cols * 270:(i % cols + 1) * 270]
+            assert t.std() > 3 and t.mean() > 2.5, f"{kind}: picture {i + 1} is empty ({t.mean():.1f}, {t.std():.1f})"
+    film, cuts, _ = engine()
+    film.setup(spec, "studio", 12)
+    for k, (f, _) in cuts.TYPE.items():
+        for text, z in (("a", 38), ("Qg / two words", 160)) if f else (("", 90),):
+            for t in (-1, .01, .7, 9):
+                L = f(text, z, 540, 700, t, 0, 3, False) if f else cuts.drawn(k, cuts.MARKS[k] or z, 540, 900, t, 0, 3)
+                assert L.shape == (film.H, film.W) and L.dtype == np.float32 and 0 <= L.min() and L.max() <= 1.001, f"{k} at {t}: {L.shape} {L.dtype} {L.min()} {L.max()}"
+                assert 0 < t < 3 or L.max() < .05, f"{k}: there before it starts or after it ends ({t} s: {L.max():.2f})"
 
 
 def joins(d):
@@ -428,7 +454,7 @@ def clips(d):
     assert (v["width"], v["pix_fmt"], v["color_range"], v["color_space"]) == (540, "yuv420p", "tv", "bt709") and abs(float(v["duration"]) - 6) < .1 and abs(float(a["duration"]) - 6) < .1, tags
 
 
-PARTS = [free, fixed, clips, joins, shapes, safety, sound]
+PARTS = [free, fixed, bank, clips, joins, shapes, safety, sound]
 
 
 def part(f):
