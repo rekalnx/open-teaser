@@ -68,7 +68,8 @@ It works in any agent that can run commands, read files and look at images. Clon
 
 | Agent | Folder |
 |---|---|
-| Codex, Cursor, Gemini CLI, OpenCode, OpenClaw | `~/.agents/skills/open-teaser` |
+| Codex, Gemini CLI, OpenCode, OpenClaw | `~/.agents/skills/open-teaser` |
+| Cursor | `~/.cursor/skills/open-teaser` |
 | Claude Code | `~/.claude/skills/open-teaser` |
 | GitHub Copilot | `~/.copilot/skills/open-teaser` |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) | `~/.hermes/skills/creative/open-teaser` |
@@ -78,13 +79,13 @@ It works in any agent that can run commands, read files and look at images. Clon
 git clone https://github.com/rekalnx/open-teaser ~/.agents/skills/open-teaser     # the folder from the table
 ```
 
-Clone the whole folder. Installers that copy only the files named in `SKILL.md` leave out the music, sounds and typefaces.
+The folders are the ones each agent's own documentation names; if yours does not list the skill afterwards, use the last row. Clone the whole folder. Installers that copy only the files named in `SKILL.md` leave out the music, sounds and typefaces.
 
 It needs ffmpeg and four Python packages:
 
 ```bash
 sudo apt install ffmpeg python3-numpy python3-scipy python3-opencv python3-pil     # Debian, Ubuntu, Kali
-python3 -m pip install numpy scipy opencv-python pillow                            # macOS, Windows, other Linux; ffmpeg comes from brew, winget or your package manager
+python3 -m pip install numpy scipy opencv-python-headless pillow                   # macOS, Windows, other Linux; ffmpeg comes from brew, winget or your package manager
 ```
 
 Check it once, from the folder of the skill (on Windows the command is `python`):

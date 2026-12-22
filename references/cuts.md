@@ -3,9 +3,9 @@
 `references/film.md` gets a film out of a brief. This page is for making it yours: any length from 6 to 180 seconds, any mix of shots, light, type and tempo. A film is a list of shots in a JSON file. The director writes a first version, you change it.
 
 ```bash
-python3 film.py list                                  # every shelf in words (or: list lights, list music ...)
-python3 film.py show film.json lights                 # a shelf as pictures, on this product: lights, looks, type, shots, cuts
-python3 film.py plan film.json --model noir --length 47 --seed 3      # writes cut.json and prints the shot list
+python3 SKILL_DIR/scripts/film.py list                                  # every shelf in words (or: list lights, list music ...)
+python3 SKILL_DIR/scripts/film.py show film.json lights                 # a shelf as pictures, on this product: lights, looks, type, shots, cuts
+python3 SKILL_DIR/scripts/film.py plan film.json --model noir --length 47 --seed 3      # writes cut.json and prints the shot list
 ```
 
 Put `"cut": "cut.json"` in `film.json`, change `cut.json`, and look at `stills` after every round. It also prints notes: words too short to read, close-ups larger than the clip is sharp, parts of the brief that no shot shows. `--model`, `--length` and `--seed` on the command line ignore the cut and plan afresh.
@@ -75,9 +75,9 @@ A shot that serves none of the three goes out, however good it looks.
 | `sound` | `{"src": "cap.wav", "at": 0.2, "level": 0.6}`: a sound the picture asks for (a cap, a pour, a drop on glass), `at` seconds into the shot, `level` against the music there (0.3 is under it, 0.6 is heard, 1 is in front). It plays to its own end, also past the shot: trim the file when it is long. A file beside the brief or a name from `bank/sfx`. At most three in a film |
 | `parts`, `base`, `picture`, `fill` | shots inside shots, for `worlds`, `split`, `grid`, `reel`, `panels`, `inset`, `page`, `card`, `compare`, `collage`, `contact`, `arch`, `slot` |
 | `ground` | the colour of the wall or the paper: a name from `list grounds`, `accent`, `accent-dark` or `#RRGGBB` |
-| `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `above`, `label`. `"y": "auto"` finds the calmest band of the picture that the word reads on, round the other words of the shot (look at the still: calm can also be a lid or a label); `"place": "behind"` stands the word on the product's top edge and holds the clip still for that shot (light and camera go on), so not on the shot where something happens; `above` lifts it off that edge by so many px (letters with a tail, g p y, are lifted by themselves) |
+| `type` | a list of words and drawn lines: `text`, `style`, `size`, `x`, `y`, `in`, `out`, `place`, `above`, `label`. `"y": "auto"` finds the calmest band of the picture that the word reads on, round the other words of the shot (look at the still: calm can also be a lid or a label, and beside a name that arrives late in the shot it may pick the same place: then give a number); `"place": "behind"` stands the word on the product's top edge and holds the clip still for that shot (light and camera go on), so not on the shot where something happens; `above` lifts it off that edge by so many px (letters with a tail, g p y, are lifted by themselves) |
 
-A `label` is a caption over its word, about 30 px high: fine for NOTE 01, too small for a date people must remember. Give that one its own entry. An end card with everything on it: the name with `"place": "behind"`, then `{"text": "$date", "style": "track", "size": 100, "y": 1470, "in": 4.1}` and `{"text": "$kind", "style": "label", "size": 40, "y": 1585, "in": 4.5}` when the name comes at 3.5.
+A `label` is a caption over its word, about 30 px high: fine for NOTE 01, too small for a date people must remember. Give that one its own entry. An end card with everything on it: the name with `"place": "behind"`, then `{"text": "$date", "style": "track", "size": 100, "y": 1470, "in": 4.1}` and `{"text": "$kind", "style": "label", "size": 40, "y": 1585, "in": 4.5}` when the name comes at 3.5. With something bright under the product, stones or a hand, put the date above the name instead, about 180 px higher.
 
 In `type`, `x` is the middle of the word and `y` its base line, in px on 1080 x 1920; `in` and `out` are seconds from the start of the shot. `"out": "cut"` lets the word go in the last 0.35 s before the cut; without `out` it stays on the cut itself. Words are light on pictures, dark on light grounds and before a bright wall; for a word in colour use a `card` or `stage` with `"ground": "accent"`.
 
@@ -184,7 +184,7 @@ At most three kinds in one film, and never two shots in a row that both arrive w
 - No holes: the track never drops out in the middle; `final` fails if it does. When a film is longer than its track the engine goes back to an earlier passage at the place where the two sound most alike, and prints the second. Listen there. Over about 70 s the person's own track is the better answer.
 - The name comes on a beat when the track has one. If you move it, count from the lift: lift + a whole number of `beat`.
 - **Own sounds** only where the picture shows the very thing that makes them, to the frame. The recording of the real product (its cap, its zip, its spray, held close to the phone) beats anything from a library. The bank has none of these yet, so ask for them.
-- The bank is one composer: cinematic, electronic, strings, piano; `electric-drums`, `effervescence-beat`, `origami-groove`, `resonance-bare` and the `climb` tracks have the firmest beat. For sneakers, drinks or a night out louder drums sell better: `python3 music.py` finds free tracks (look at the licence, listen for one clear lift), or ask for the person's own, and give it as `"music": {"src": "track.mp3", "lift": 62.5, "bpm": 96, "credit": "..."}`.
+- The bank is one composer: cinematic, electronic, strings, piano; `electric-drums`, `effervescence-beat`, `origami-groove`, `resonance-bare` and the `climb` tracks have the firmest beat. For sneakers, drinks or a night out louder drums sell better: `python3 SKILL_DIR/scripts/music.py` finds free tracks (look at the licence, listen for one clear lift), or ask for the person's own, and give it as `"music": {"src": "track.mp3", "lift": 62.5, "bpm": 96, "credit": "..."}`.
 
 ## Lengths
 

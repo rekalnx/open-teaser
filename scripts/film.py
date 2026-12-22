@@ -38,7 +38,7 @@ try:
 except ImportError as e:
     sys.exit(f"film.py needs numpy, scipy, opencv and pillow ({e}). Debian, Ubuntu, Kali: "
              "sudo apt install python3-numpy python3-scipy python3-opencv python3-pil. "
-             "Elsewhere: python3 -m pip install numpy scipy opencv-python pillow")
+             "Elsewhere: python3 -m pip install numpy scipy opencv-python-headless pillow")
 
 cv2.setNumThreads(1)
 W, H, FPS, SFPS, END = 1080, 1920, 30, 25, 30.0
@@ -130,7 +130,9 @@ def read_spec(path, model=None, length=None, seed=None):
         import director
         if sp.get("tempo") and sp["tempo"] not in director.TEMPO:
             die(f'tempo must be one of {", ".join(director.TEMPO)}')
-    for k in ("brand", "word", "line", "notes", "product"):
+    if sp.get("cut"):               # a cut by hand shows the words it names, and needs no others
+        sp.update({k: sp.get(k) or v for k, v in (("word", ""), ("line", ""), ("notes", []))})
+    for k in ("brand", "product") if sp.get("cut") else ("brand", "word", "line", "notes", "product"):
         if not sp.get(k) and not (k == "notes" and style and sp.get(k) == []):
             die('the three fixed films show exactly three words: give three "notes", or name another "model" from `list styles`' if k == "notes" and sp.get(k) == [] else f'film.json needs "{k}"')
     if not (len(sp["notes"]) == 3 if not style else len(sp["notes"]) in (0, 2, 3, 4, 5)):

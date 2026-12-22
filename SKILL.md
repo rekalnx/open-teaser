@@ -1,6 +1,6 @@
 ---
 name: open-teaser
-description: Make a short product teaser film from the product's own footage or photos, cut like a brand teaser. Two engines - a film engine for vertical films with sound at any length (6 to 180 s), with 27 edit styles, 46 music tracks and a free shot list for cutting your own way, and a HyperFrames composer for 10-24 s in 9:16 or 16:9. Both come with music, a grade, type that is part of the picture and checks on the finished file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
+description: Make product teaser, launch, coming-soon and promo videos from the product's own clips or photos, vertical with sound (6-180 s) or 16:9 (up to 24 s).
 license: MIT
 compatibility: Any agent that can run shell commands, read and write files, and look at images. Needs Python 3 with numpy, scipy, opencv and pillow, plus ffmpeg; the HyperFrames composer also needs Node 22.19 or newer and internet. Linux, macOS, Windows.
 metadata:
@@ -19,7 +19,7 @@ A teaser sells curiosity, not features: one idea, very few words, the product ha
 
 ## Before the first command, in any agent
 
-- **`SKILL_DIR`** in the commands of this skill stands for the folder this SKILL.md is in. Write its absolute path instead, in quotes if it has a space. Hermes fills it in here: `${HERMES_SKILL_DIR}`; Claude Code here: `${CLAUDE_SKILL_DIR}`. If neither shows a real path, take the folder you read this file from. File names such as `references/film.md` are relative to it too.
+- **`SKILL_DIR`** in the commands of this skill stands for the folder this SKILL.md is in. Write its absolute path instead; with a space in it, quotes go round the whole script path: `python3 "/my skills/open-teaser/scripts/film.py" list`. On Windows the command may be `python`. Hermes fills it in here: `${HERMES_SKILL_DIR}`; Claude Code here: `${CLAUDE_SKILL_DIR}`. If neither shows a real path, take the folder you read this file from. File names such as `references/film.md` are relative to it too.
 - **Work outside it.** The person's clips, `film.json` and the films go into a folder of their own.
 - **You must be able to look at pictures** (`prep.jpg`, the stills, the contact sheets). If you cannot open an image, say so and have the person check each sheet.
 - **Long commands**: renders take minutes. If your shell stops a command after a while, start it in the background, write its output to a file, and look in.
@@ -29,11 +29,11 @@ A teaser sells curiosity, not features: one idea, very few words, the product ha
 
 | The person has | Use |
 |---|---|
-| Real footage or photos of the product, and wants a vertical teaser (**the default**) | **Film engine**: `scripts/film.py`, any length, 9:16. Read `references/film.md` and follow its steps; read `references/cuts.md` to cut freely. Everything below about HyperFrames, the procedure and the teaser laws belongs to the composer: skip it |
+| Real footage or photos of the product, and wants a vertical teaser (**the default**) | **Film engine**: `scripts/film.py`, any length, 9:16. Read `references/film.md` and follow its steps; read `references/cuts.md` to cut freely. Everything from the heading "The composer" on belongs to the other engine: skip it |
 | A 16:9 film, or a product that must stay hidden (10-24 s) | **Composer**: the procedure below |
 | No pictures at all | Hand-built `templates/vertical-15s/`; say it is the low-ceiling version |
 
-Film engine, first time on a machine: it needs ffmpeg and four Python packages (ask before installing). Debian, Ubuntu, Kali: `sudo apt install ffmpeg python3-numpy python3-scipy python3-opencv python3-pil`. macOS, Windows, other Linux: ffmpeg from the system's package manager (`brew install ffmpeg`, `winget install ffmpeg`), then `python3 -m pip install numpy scipy opencv-python pillow`, in a virtual environment if pip says the system is externally managed. Then `python3 SKILL_DIR/scripts/test_film.py` must print PASS. Start it in the background: two minutes on a desktop, much longer on a small laptop (`test_film.py shapes` runs one part). Node is not needed.
+Film engine, first time on a machine: it needs ffmpeg and four Python packages (ask before installing). Debian, Ubuntu, Kali: `sudo apt install ffmpeg python3-numpy python3-scipy python3-opencv python3-pil`. macOS, Windows, other Linux: ffmpeg from the system's package manager (`brew install ffmpeg`, `winget install ffmpeg`), then `python3 -m pip install numpy scipy opencv-python-headless pillow`, in a virtual environment if pip says the system is externally managed. Then `python3 SKILL_DIR/scripts/test_film.py` must print PASS. Start it in the background: two minutes on a desktop, much longer on a small laptop (`test_film.py shapes` runs one part). Node is not needed.
 
 **Create, do not fill in.** The styles are starting points. Decide the idea first, plan a film, then change the shot list until it could only be this product's film: another opening, another light at the lift, a tempo of its own. Offer two or three directions that differ in kind, not in colour. The person's wish for length, mood or music always wins over a style.
 

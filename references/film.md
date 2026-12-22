@@ -6,7 +6,7 @@ Use it first whenever the person has pictures of the real product and wants a ve
 
 ## Two ways to a film
 
-- **A style, at any length** (the normal way): `--model velocity --length 47`. The director writes a shot list for this product, this length and this track; you look at it and change what you like. `python3 film.py list styles` shows all 27. **`references/cuts.md` is the book for this: tempo, light, camera, type, joins, and the whole vocabulary. Read it before you change a cut.**
+- **A style, at any length** (the normal way): `--model velocity --length 47`. The director writes a shot list for this product, this length and this track; you look at it and change what you like. `python3 SKILL_DIR/scripts/film.py list styles` shows all 27. **`references/cuts.md` is the book for this: tempo, light, camera, type, joins, and the whole vocabulary. Read it before you change a cut.**
 - **The three fixed films** below: `calm`, `rhythm` and `editorial` at exactly 30 s are finished edits, frame by frame. Safe, and always the same. At any other length these names give a freshly planned film in the same spirit.
 
 Whatever length the person asks for is fine: 15, 30, 47, 60. Asked for nothing: 30 for a launch, 15 for a story, and say that other lengths cost only another run.
@@ -71,7 +71,7 @@ Put it beside the clips; paths are relative to it.
 | `model`, `length`, `seed` | a style from `list styles` (or your own `.json` copy in `bank/film/styles/`), seconds, and which of its many cuts |
 | `tempo` | optional: another pattern of shot lengths, from `list tempos` |
 | `cut` | your own shot list, a file written by `plan` and changed by hand |
-| `word` | one verb or mood, up to 8 letters, lower case |
+| `word` | one verb or mood, up to 8 letters, lower case. The person's own, or proposed to them. `plan` needs `word` and `line`; a brief with its own `cut` can leave out both, and `notes` |
 | `line` | 3-5 words; opens `editorial`. In a planned film it stands over the name when there is no `date`, or where the style has a place for it; `plan` says when it has none |
 | `notes` | three short words, one per texture. In a planned film two to five, with as many textures, or `[]` when the person gave none: do not invent any. Films under 10 s show none |
 | `note_label` | the small caption over each word: NOTE, LAYER, PART, STEP. Left out, only the number stands there: 01, 02 |
@@ -91,16 +91,18 @@ Put it beside the clips; paths are relative to it.
 
 ## Steps
 
-1. Write `film.json` without boxes, then `python3 film.py prep film.json`. It writes `prep.jpg`, every clip with a 10 % grid, and ends with exit code 1 until every product has its `box`: that is step 2, not a failure.
+1. Write `film.json` without boxes, then `python3 SKILL_DIR/scripts/film.py prep film.json`. It writes `prep.jpg`, every clip with a 10 % grid, and ends with exit code 1 until every product has its `box`: that is step 2, not a failure.
 2. **Look at `prep.jpg`**, read each product's box off the grid, add the boxes, run `prep` again. The outline now shows bright on a dark frame. `prep-outline.jpg` shows each product alone and large: **look at that too**. The line must hug the product: no missing cap, no piece of wall. "Found" means only that there is a line, not that it is right. The edge light follows it, so a mistake here is drawn in light. If not: tighten the box, add `stand`, draw `outline` (12 to 16 points; the engine lays a curve through them and keeps sharp corners; a lid that leans on the jar goes inside the same line), or set it to `false`. `prep` names the clips that have no outline.
    It also prints how large each clip stays sharp (`sharp up to size 930`: the `size` of a shot, in px on the finished film). `plan` marks the long shots that go far over it: choose another clip, a smaller `size`, or ask for a closer photo.
-3. `python3 film.py plan film.json --model noir --length 47` prints the shot list and writes `cut.json` (one that was there is kept as `cut.old-1.json`; `--out other.json` for a second version). Keep it, or change it (`references/cuts.md`) and add `"cut": "cut.json"` to the brief. Skip this step for a fixed film.
-4. `python3 film.py stills film.json` makes one sheet with a frame per shot (about a minute). **Look at every frame**: product whole and lit, words readable and not cut by the product, no other brand, no frame that says nothing. Fix the brief and repeat. `stills film.json 9.5 26.8` shows chosen seconds, large when they are four or fewer. The sheet never lands inside a join: ask for that second too.
-5. `python3 film.py draft film.json`: the whole film at half size with sound, for the person to approve. **Start `draft`, `final` and `test_film.py` in the background**, with a notice when they end if your agent has that, and look in now and then: after the first frames they print how long they will take, then a line at least once a minute.
-6. `python3 film.py final film.json`. It ends with its own checks (black frames, loudness, holes in the sound). All must say PASS; a film that fails them is called `...-failed.mp4`. The film gets its name, `brand-style-length.mp4` (with a cut saved under another name than `cut.json`: `brand-thatname-length.mp4`), only when it is whole: a stopped run leaves an earlier film as it was. A WARN about a dark second after the lift names the second and the shot: put another clip there, or aim at an edge with light on it (`"at": [0.95, 0.08]`).
+3. `python3 SKILL_DIR/scripts/film.py plan film.json --model noir --length 47` prints the shot list and writes `cut.json` (one that was there is kept as `cut.old-1.json`; `--out other.json` for a second version). Keep it, or change it (`references/cuts.md`) and add `"cut": "cut.json"` to the brief. Skip this step for a fixed film.
+4. `python3 SKILL_DIR/scripts/film.py stills film.json` makes one sheet with a frame per shot (about a minute). **Look at every frame**: product whole and lit, words readable and not cut by the product, no other brand, no frame that says nothing. Fix the brief and repeat. `stills film.json 9.5 26.8` shows chosen seconds, large when they are four or fewer. The sheet never lands inside a join: ask for that second too.
+5. `python3 SKILL_DIR/scripts/film.py draft film.json`: the whole film with sound at half size and 15 frames a second (fast cuts look rougher than they will be), for the person to approve. **Start `draft`, `final` and `test_film.py` in the background**, with a notice when they end if your agent has that, and look in now and then: after the first frames they print how long they will take, then a line at least once a minute.
+6. `python3 SKILL_DIR/scripts/film.py final film.json`. It ends with its own checks (black frames, loudness, holes in the sound). All must say PASS; a film that fails them is called `...-failed.mp4`. The film gets its name, `brand-style-length.mp4` (with a cut saved under another name than `cut.json`: `brand-thatname-length.mp4`), only when it is whole: a stopped run leaves an earlier film as it was. A WARN about a dark second after the lift names the second and the shot: put another clip there, or aim at an edge with light on it (`"at": [0.95, 0.08]`).
 7. Deliver the file with the caption credit it prints. All bundled tracks are CC BY: **the credit is required**, exactly as printed. Up to 70 s the file stays under 50 MB, the most a Telegram bot may send; a longer film needs a link or a smaller copy.
 
 `--model`, `--length` and `--seed` on the command line try something else on the same brief. Half a minute of final film takes about 6 minutes with 10 workers on a desktop, a draft about 1 (with 3 workers about 5); 10 s with 4 workers took 6 and 2 minutes, and far longer on an old laptop: approve on stills and the draft, run the final once, in the background. Each worker peaks near 0.7 GB of memory; the engine picks a number that fits the free memory, `--workers 1` is the safest. `scripts/qa.py` is for the composer's films, not for these.
+
+`film-work`, beside the brief, holds the cut clips (some hundred MB). Delete it when the film is approved; the next run makes it again.
 
 ## What keeps it good
 
