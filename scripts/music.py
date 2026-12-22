@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 API = "https://api.openverse.org/v1/audio/"
-UA = {"User-Agent": "teaser-skill/1.0"}
+UA = {"User-Agent": "open-teaser/1.0"}
 
 
 def fetch_json(url):

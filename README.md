@@ -1,4 +1,4 @@
-# teaser
+# open-teaser
 
 A skill for AI agents (Hermes Agent, or any agent that reads `SKILL.md`) that makes short product teasers from real footage and photos. It has two engines:
 
@@ -30,7 +30,7 @@ scripts/qa.py               checks a rendered teaser and makes a contact sheet
 ## Install (Hermes Agent)
 
 ```bash
-git clone https://github.com/rekalnx/teaser-skill ~/.hermes/skills/creative/teaser
+git clone https://github.com/rekalnx/open-teaser ~/.hermes/skills/creative/open-teaser
 ```
 
 Then send the agent your product footage or photos and ask for a teaser.
