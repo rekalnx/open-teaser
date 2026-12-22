@@ -102,8 +102,9 @@ Lively is contrast, not speed. We measured ten brand teasers frame by frame: in 
 
 - Sizes tell the story: detail, whole, detail, far. Never two neighbours within 25 % of each other in `size`.
 - A move has one reason: `pull` reveals, `surge` insists, `drift` waits, `swing` looks around, `steady` is a machine.
-- Macro shots travel along an edge (`"at": ["top", "shoulder"]`). A macro that stands in the middle of a surface shows nothing.
+- Macro shots travel along an edge (`"at": ["top", "shoulder"]`). A macro that stands in the middle of a surface shows nothing. On a black, flat product aim at a corner: `"at": [[0.94, 0.06], [0.62, 0.05]]`.
 - `sway` 3 to 10 px gives a hand to calm films. Zero for technical products.
+- A product wider than the frame (a car, a shoe) stands on a `stage` whenever it is shown whole; a `product` shot of it is for close views.
 
 ## Light
 

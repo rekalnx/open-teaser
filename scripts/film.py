@@ -17,11 +17,13 @@ import contextlib
 import functools
 import hashlib
 import json
+import multiprocessing
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 
@@ -131,7 +133,7 @@ def read_spec(path, model=None, length=None, seed=None):
     clips += [dict(c, role="texture", id=f"texture-{i+1}") for i, c in enumerate(sp.get("textures", [])[:3 if not style else 5])]
     clips += [dict(sp["air"], role="air", id="air")] if sp.get("air") else []
     for c in clips:
-        c["path"] = os.path.join(sp["root"], c["src"])
+        c["root"], c["path"] = sp["root"], os.path.join(sp["root"], c["src"])
         if not os.path.isfile(c["path"]):
             die(f'{c["id"]}: no such file {c["src"]}')
     return sp, clips
@@ -190,33 +192,128 @@ def first_frame(c, out):
 is_img = lambda c: c["src"].lower().endswith(IMG)
 
 
+def cutout_photo(c):
+    """a product photo with a transparent ground: (the picture on a grey sweep in an upright frame with air round it, the transparency as mask), or None.
+    The ground is ours to draw, so a wide product fits as well as a tall one"""
+    im = cv2.imread(c["path"], cv2.IMREAD_UNCHANGED) if is_img(c) and c["role"] == "product" else None
+    if im is None or im.ndim != 3 or im.shape[2] != 4:
+        return None
+    im = im if im.dtype == np.uint8 else (im / 257).astype(np.uint8)
+    ys, xs = np.nonzero(im[..., 3] > 127)
+    if im[..., 3].min() > 250 or not len(ys):
+        return None
+    im = im[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    h, w = im.shape[:2]
+    cw = int(max(w / .80, h / .52 * W / H)) // 2 * 2
+    ch = int(cw * H / W) // 2 * 2
+    x, y = (cw - w) // 2, int(ch * .57 - h / 2)
+    a = np.zeros((ch, cw), np.uint8)
+    a[y:y + h, x:x + w] = im[..., 3]
+    foot, yy, xx = y + h, np.arange(ch, dtype=np.float32)[:, None], np.arange(cw, dtype=np.float32)
+    g = 178 + 14 / (1 + np.exp(-(yy - foot + .05 * ch) / (.03 * ch))) * np.ones((1, cw), np.float32)
+    g *= 1 - .55 * np.exp(-((xx - cw / 2) / (.46 * w)) ** 4 - ((yy - foot) / (.012 * ch)) ** 2) - .22 * np.exp(-((xx - cw / 2) / (.55 * w)) ** 2 - ((yy - foot) / (.05 * ch)) ** 2)
+    out = np.dstack([g] * 3)
+    k = im[..., 3:].astype(np.float32) / 255
+    out[y:y + h, x:x + w] = out[y:y + h, x:x + w] * (1 - k) + im[..., :3] * k
+    return out.clip(0, 255).astype(np.uint8), a
+
+
+def span(c, sw):
+    """px a crop needs so that the whole box fits with a little air"""
+    return int((c["box"][2] - c["box"][0]) / 100 * sw * 1.12) if c.get("box") else 0
+
+
+def fill_screen(c, m, d):
+    """the person's own recording on the product's screen: `screen`: {"src": file, "quad": its four corners in percent, from top left clockwise}.
+    A white screen keeps its reflections and its notch (the recording is multiplied in), a black one gets it added as light"""
+    v = c["screen"]
+    if not (isinstance(v, dict) and v.get("src") and len(v.get("quad", [])) == 4):
+        die(f'{c["id"]}: "screen" is {{"src": a picture or recording, "quad": [[x, y], [x, y], [x, y], [x, y]]}}, corners in percent, from top left clockwise')
+    src = os.path.join(c["root"], v["src"])
+    if not os.path.isfile(src):
+        die(f'{c["id"]}: no such file {v["src"]}')
+    b, way = {**c, **m, "dir": d}, None
+    if c.get("box"):
+        b["bx"] = px(b, c["box"])
+        if moves(b):                # the screen travels with the product, as long as the product does not turn
+            on = np.zeros((m["h"], m["w"]), np.uint8)
+            x0, y0, x1, y1 = [int(max(0, v)) for v in b["bx"]]
+            on[y0:y1, x0:x1] = 255
+            lost, way = track(b, on)
+            if lost is not None:
+                die(f'{c["id"]}: "screen" cannot follow a product that turns: use a clip in which it stands still or only drifts')
+            np.save(os.path.join(d, "way.npy"), way)         # measured here: later the moving picture on the screen would mislead it
+    q = np.float32([[x / 100 * m["sw"] - m["x0"], y / 100 * m["h"]] for x, y in v["quad"]])
+    w, h = int(max(np.hypot(*(q[1] - q[0])), np.hypot(*(q[2] - q[3])))), int(max(np.hypot(*(q[3] - q[0])), np.hypot(*(q[2] - q[1]))))
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-t", "8", "-vf", f"fps={SFPS},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True)
+    pics = np.frombuffer(r.stdout, np.uint8).reshape(-1, h, w, 3)
+    if not len(pics):
+        die(f'{c["id"]}: ffmpeg could not read {v["src"]}: {r.stderr.decode(errors="replace").strip()[:200]}')
+    P0 = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), q)
+    k = np.zeros((h, w), np.float32)
+    n = int(w * .07)
+    cv2.rectangle(k, (n, 0), (w - n, h), 1, -1)
+    cv2.rectangle(k, (0, n), (w, h - n), 1, -1)
+    for x, y in ((n, n), (w - n, n), (n, h - n), (w - n, h - n)):
+        cv2.circle(k, (x, y), n, 1, -1, cv2.LINE_AA)
+    size = (m["w"], m["h"])
+    white = np.percentile(raw(d, 1).max(2)[cv2.warpPerspective(k, P0, size) > .9], 80)
+    for i in range(1, m["n"] + 1 if m["n"] > 1 else 2):
+        f = cv2.imread(os.path.join(d, f"{i:04d}.jpg")).astype(np.float32)
+        P = P0 if way is None else np.vstack([way[min(i, len(way)) - 1].reshape(2, 3), [0, 0, 1]]) @ P0
+        on = cv2.GaussianBlur(cv2.warpPerspective(k, P, size), (0, 0), 1.)[..., None]
+        a = cv2.warpPerspective(pics[(i - 1) % len(pics)], P, size, flags=cv2.INTER_AREA).astype(np.float32)
+        lit = f * (a / 255) * min(1.25, 235 / white) if white > 110 else 255 - (255 - f) * (1 - a / 255 * .92)
+        cv2.imwrite(os.path.join(d, f"{i:04d}.jpg"), (f * (1 - on) + lit * on).clip(0, 255).astype(np.uint8), [1, 95])
+    raw.cache_clear()
+
+
 def cut(c, work):
     """8 s of frames at 25 fps, scaled to cover 1080x1920 (up to 1.5x that from bigger sources), cropped round the subject"""
     st = os.stat(c["path"])
-    key = json.dumps([c["path"], st.st_size, int(st.st_mtime), c.get("from", 0), c.get("box"), c.get("focus")])
+    key = json.dumps([c["path"], st.st_size, int(st.st_mtime), c.get("from", 0), c.get("box"), c.get("focus")] + ([c["screen"]] if c.get("screen") else []))
     d = os.path.join(work, hashlib.sha1(key.encode()).hexdigest()[:12])
     os.makedirs(d, exist_ok=True)
     meta = os.path.join(d, "meta.json")
     if os.path.isfile(meta):
-        return d, json.load(open(meta))
-    im = first_frame(c, os.path.join(d, "source.png"))
+        m = json.load(open(meta))
+        if m["w"] + 2 > min(m["sw"], span(c, m["sw"])):
+            c.update(m.pop("own", {}))
+            return d, m
+        shutil.rmtree(d)            # cut narrower than the product by an earlier version
+        os.makedirs(d)
+    src, own = c["path"], {}
+    pair = cutout_photo(c)
+    if pair:
+        im, a = pair
+        src = os.path.join(d, "source.png")
+        cv2.imwrite(src, im)
+        ys, xs = np.nonzero(a > 127)
+        own = dict(box=[round(float(v), 2) for v in (xs.min() / a.shape[1] * 100, ys.min() / a.shape[0] * 100, (xs.max() + 1) / a.shape[1] * 100, (ys.max() + 1) / a.shape[0] * 100)], stand=None, outline=None, alpha=True)
+        c.update(own)
+    else:
+        im = first_frame(c, os.path.join(d, "source.png"))
     h, w = im.shape[:2]
     cover = max(W / w, H / h)
     s = min(1.0, cover * 1.5) if cover < 1 else cover
     sw, sh = max(W, round(w * s)), max(H, round(h * s))
     cx = ((c["box"][0] + c["box"][2]) / 200 if c.get("box") else c.get("focus", [50, 50])[0] / 100) * sw
-    cw = min(sw, int(sh * W / H * 1.6)) // 2 * 2
+    cw = min(sw, max(int(sh * W / H * 1.6), span(c, sw))) // 2 * 2
     x0 = int(min(max(cx - cw / 2, 0), sw - cw))
     vf = f"scale={sw}:{sh}:flags=lanczos,crop={cw}:{sh}:{x0}:0"
     cmd = ["ffmpeg", "-v", "error", "-y"]
-    cmd += ["-i", c["path"], "-frames:v", "1"] if is_img(c) else ["-ss", str(c.get("from", 0)), "-i", c["path"], "-t", "8"]
+    cmd += ["-i", src, "-frames:v", "1"] if is_img(c) else ["-ss", str(c.get("from", 0)), "-i", c["path"], "-t", "8"]
     cmd += ["-vf", vf if is_img(c) else f"fps={SFPS}," + vf, "-q:v", "2", os.path.join(d, "%04d.jpg")]
     r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     n = len([f for f in os.listdir(d) if re.fullmatch(r"\d{4}\.jpg", f)])
     if r.returncode or not n:
         die(f'{c["id"]}: ffmpeg failed: {r.stderr.strip()[:300]}')
     m = dict(n=n, w=cw, h=sh, x0=x0, sw=sw, enlarged=s)
-    save(m, meta)
+    if own:
+        cv2.imwrite(os.path.join(d, "alpha.png"), cv2.resize(a, (sw, sh), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)[:, x0:x0 + cw])
+    if c.get("screen"):
+        fill_screen(c, m, d)
+    save({**m, "own": own} if own else m, meta)
     return d, m
 
 
@@ -273,6 +370,9 @@ def outline(c, med):
     """the product's mask, or None with the reason"""
     if c.get("outline") is False:
         return None, None, "off in film.json"
+    if c.get("alpha"):
+        m = cv2.threshold(cv2.imread(os.path.join(c["dir"], "alpha.png"), 0), 127, 255, 0)[1]
+        return m, m, "ok (its own transparency)"
     if c.get("outline"):
         p = np.array([[x / 100 * c["sw"] - c["x0"], y / 100 * c["h"]] for x, y in c["outline"]], np.int32)
         m = cv2.fillPoly(np.zeros(med.shape[:2], np.uint8), [p], 255, cv2.LINE_AA)
@@ -284,7 +384,7 @@ def outline(c, med):
         ys, xs = np.nonzero(m)
         fill = len(ys) / max(1, (x1 - x0) * (y1 - y0))
         gap = max((xs.min() - x0) / (x1 - x0), (x1 - xs.max()) / (x1 - x0), (ys.min() - y0) / (y1 - y0), (y1 - ys.max()) / (y1 - y0))
-        if not .25 < fill < 1.0 or gap > .10:
+        if not .25 < fill < 1.05 or gap > .10:         # a phone or a carton fills its box; a search that found nothing fills the margin round it too (1.08)
             return None, None, f"unsure (fills {fill:.0%} of the box, misses its edge by {gap:.0%})"
     s = cutout(med, px(c, c["stand"])) if c.get("stand") else None
     return m, m if s is None else np.maximum(m, s), "ok"
@@ -308,22 +408,28 @@ def track(c, m):
     """the product's movement from the first frame to each other one (shift, turn, scale), so the outline can follow it"""
     g = lambda i: cv2.cvtColor(cv2.resize(raw(c["dir"], i), None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
     a = g(1)
-    p0 = cv2.goodFeaturesToTrack(a, 200, .01, 6, mask=cv2.resize(m, a.shape[::-1], interpolation=cv2.INTER_NEAREST))
-    A, out = np.eye(2, 3), [np.eye(2, 3)]
+    k = np.pad(cv2.resize(m, a.shape[::-1], interpolation=cv2.INTER_NEAREST), ((0, 4), (0, 64)))[:a.shape[0], :a.shape[1]]        # spare memory behind the last row: OpenCV 5.1 reads past the end of a mask and can crash
+    p0 = cv2.goodFeaturesToTrack(a, 200, .01, 6, mask=k)
+    A, out, share = np.eye(2, 3), [np.eye(2, 3)], [1.]
     p, ok = p0, None if p0 is None else np.ones(len(p0), bool)
     for i in range(2, c["n"] + 1):
         b = g(i)
         if p is not None and ok.sum() >= 8:
             p, st, _ = cv2.calcOpticalFlowPyrLK(a, b, p.astype(np.float32), None, winSize=(25, 25), maxLevel=3)
             ok &= st[:, 0] == 1
-            E = cv2.estimateAffinePartial2D(p0[ok], p[ok], ransacReprojThreshold=1.5)[0] if ok.sum() >= 8 else None
+            E, same = cv2.estimateAffinePartial2D(p0[ok], p[ok], ransacReprojThreshold=1.5) if ok.sum() >= 8 else (None, None)
             A = A if E is None else E
+            share.append(0. if E is None else float(same.mean()))
+        else:
+            share.append(0.)
         out.append(A)
         a = b
     out = np.array(out)
     out[:, :, 2] *= 2
     k = np.hanning(9)[1:-1] / np.hanning(9)[1:-1].sum()
-    return np.stack([np.convolve(np.pad(x, 3, mode="edge"), k, "valid") for x in out.reshape(len(out), 6).T], 1)
+    low = np.convolve(np.array(share) < .14, np.ones(6), "valid") >= 6          # so few points agree on one movement that the product must be turning
+    lost = float(np.argmax(low)) / SFPS if low.any() else None
+    return lost, np.stack([np.convolve(np.pad(x, 3, mode="edge"), k, "valid") for x in out.reshape(len(out), 6).T], 1)
 
 def load_clips(sp, clips):
     """cut, measure and outline every clip; cached in <folder of film.json>/film-work"""
@@ -332,20 +438,28 @@ def load_clips(sp, clips):
     for c in clips:
         d, m = cut(c, work)
         c.update(m, dir=d)
-        key = json.dumps([7, c["role"], c.get("box"), c.get("outline"), c.get("stand")])      # raise the number when the measuring below changes
+        key = json.dumps([11, c["role"], c.get("box"), c.get("outline"), c.get("stand")])      # raise the number when the measuring below changes
         f = os.path.join(d, hashlib.sha1(key.encode()).hexdigest()[:8])
         if c.get("box"):
             c["bx"] = px(c, c["box"])
         if not os.path.isfile(f + ".json"):
             med = np.median(np.array([raw(d, i) for i in sorted({int(v) for v in np.linspace(1, c["n"], 9)})]), 0).astype(np.uint8)
             i = dict(p90=float(np.percentile(((med[::4, ::4] / 255.) ** 2.2).mean(2), 90)), moving=False, matte="")
+            if c.get("box"):        # how bright its own strong colour already is: dark footage is raised, but never until a red car turns pink
+                x0, y0, x1, y1 = [int(max(0, v)) for v in c["bx"]]
+                v = (med[y0:y1:4, x0:x1:4].reshape(-1, 3) / 255.) ** 2.2
+                hi = v.max(1)[v.min(1) < .15 * v.max(1)]
+                hi = hi[hi > .05]
+                i["vivid"] = float(np.percentile(hi, 90)) if len(hi) > .25 * len(v) else 0.
             if c["role"] == "product" and c.get("box"):
-                i["moving"] = moves(c)
+                way = os.path.join(d, "way.npy")
+                i["moving"] = os.path.isfile(way) if c.get("screen") else moves(c)
                 own, mk, i["matte"] = outline(c, raw(d, 1) if i["moving"] else med)
                 if mk is not None:
                     np.save(f + ".edge.npy", edges(own))
                     if i["moving"]:
-                        np.save(f + ".track.npy", track(c, own))
+                        i["lost"], way = (None, np.load(way)) if c.get("screen") else track(c, own)
+                        np.save(f + ".track.npy", way)
                     cv2.imwrite(f + ".png", mk)
                     i["top"] = int(np.nonzero(mk.any(1))[0][0])
             save(i, f + ".json")
@@ -353,7 +467,12 @@ def load_clips(sp, clips):
         c["mask"] = f + ".png" if os.path.isfile(f + ".png") else None
         c["edge"] = f + ".edge.npy"
         c["track"] = np.load(f + ".track.npy") if os.path.isfile(f + ".track.npy") else None
-        c["gain"] = float(np.clip(.40 / max(c["p90"], .01), .45, 2.2)) * c.get("exposure", 1.0)   # one light level across mixed footage
+        c["wide"] = c["role"] == "product" and c.get("box") is not None and (c["bx"][2] - c["bx"][0]) * max(W / c["w"], H / c["h"]) > 1000       # no view of its set shows it whole
+        c["gain"] = float(np.clip(.40 / max(c["p90"], .01), .45, 2.2))            # one light level across mixed footage
+        if c["gain"] > 1 and c.get("vivid"):
+            c["gain"] = max(1., min(c["gain"], .7 / c["vivid"]))
+        c["gain"] *= c.get("exposure", 1.0)
+        c["black"] = c["p90"] * c["gain"] < .2         # dark on dark: beautiful before the lift, a hole in the film after it
     return clips
 
 
@@ -379,6 +498,11 @@ def follow(c, M, t):
         return M
     A = c["track"][int(round(index(c, t)))].reshape(2, 3)
     return np.float32(np.c_[M[:, :2] @ A[:, :2], M[:, :2] @ A[:, 2] + M[:, 2]])
+
+
+def trusted(c, t):
+    """0 to 1: does the outline still fit at clip second t? A product that turns loses it, and its edge light fades with it"""
+    return 1. if c.get("lost") is None else cl((c["lost"] - index(c, t) / SFPS) / .3 + .5)
 
 
 LIN = (np.arange(256, dtype=np.float32) / 255) ** 2.2
@@ -431,7 +555,7 @@ def sizes(c, *T):
     x0, y0, x1, y1 = c["bx"]
     side, short = max(x1 - x0, y1 - y0), max(1, min(x1 - x0, y1 - y0))
     k = min(1.35, (side / short) ** .3) / side
-    s = [t * k for t in T]
+    s = [t * k if t > 900 else min(t * k, 1000 / (x1 - x0)) for t in T]         # the whole product stays inside the frame, however wide it is
     lo = max(W / c["w"], H / c["h"]) * 1.01
     return [v * max(1, lo / min(s)) for v in s]
 
@@ -691,7 +815,9 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
                 im = cv2.blendLinear(im, warp(F, M), 1 - b, b)
             b = blur(m, g["hug"])         # a wide soft border: a tight one draws a bright line round the product on a pale wall
             G = cv2.multiply(L, three(g["bg"] + (g["own"] - g["bg"]) * b))
-            e = sum(contour(c, follow(c, M, now), *a[:2], a[2] * cz) for a in g["lamps"]) if g["lamps"] else None
+            e = sum(contour(c, follow(c, M, now), *a[:2], a[2] * cz) for a in g["lamps"]) if g["lamps"] and trusted(c, now) else None
+            if e is not None and c.get("lost") is not None:
+                e = e * trusted(c, now)
             if e is not None:
                 e = cv2.multiply(e, .22 + .9 * np.minimum(cv2.transform(im, np.full((1, 3), 1 / 3, np.float32)), .8))      # dark rubber answers less than glass
             im = cv2.multiply(im, G)
@@ -710,12 +836,25 @@ def prod(c, T0, T1, dur, k=None, at=(.5, .5), to=None, y=950, slide=0, ts=0., ra
     return f
 
 
+def murky(c, at, T=1500):
+    """would a close-up there be nothing but black? A dark flat product (a phone, a screen) shows something only near its corners"""
+    if "small" not in c:
+        c["small"] = (cv2.resize(raw(c["dir"], 1), None, fx=.125, fy=.125, interpolation=cv2.INTER_AREA) / 255.) ** 2.2 @ np.full(3, c["gain"] / 3)
+    x0, y0, x1, y1 = c["bx"]
+    M = place(c, sizes(c, T)[0], lerp(x0, x1, at[0]), lerp(y0, y1, at[1]), 540, 960)
+    u, v, w, h = [int(a / 8) for a in (-M[0, 2] / M[0, 0], -M[1, 2] / M[1, 1], W / M[0, 0], H / M[1, 1])]
+    return np.percentile(c["small"][max(v, 0):v + h + 1, max(u, 0):u + w + 1], 75) < .012
+
+
 def tex(i, z0, z1, dur, k=None, dir=1, amb=.24, inten=.8, wide=300, lit=None, rate=.9, ease=None, ts=0.):
     """material i in close-up; without that clip, a macro of the product stands in"""
     c = S["tex"][i] if i < len(S["tex"]) else None
     if c is None:
         a = [(.5, .16), (.35, .55), (.6, .85)][i % 3]
-        return prod(pick(i), 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, ease=ease, lit=lit if lit else strip(dir, 130, 1.3) if amb < .1 else sun(dir, 280, 1.2, amb=amb + .05))
+        c = pick(i)
+        if murky(c, a):
+            c, a = next(((q, a) for q in S["prod"] if not murky(q, a)), (c, [(.94, .06), (.06, .92), (.94, .94)][i % 3]))
+        return prod(c, 1500 * z0, 1500 * z1, dur, k, at=a, ts=i * 1.3, ease=ease, lit=lit if lit else strip(dir, 130, 1.3) if amb < .1 else sun(dir, 280, 1.2, amb=amb + .05))
     fx, fy = c.get("focus", [50, 50])
     ax, ay = fx / 100 * c["sw"] - c["x0"], fy / 100 * c["h"]
     cover = max(W / c["w"], H / c["h"]) * c.get("zoom", 1.0)
@@ -1078,6 +1217,8 @@ def setup(path, model, length=None, seed=None):
     END = 30.0
     load_clips(sp, clips)
     S["prod"] = [c for c in clips if c["role"] == "product"]
+    if any(not c.get("box") for c in S["prod"]):
+        die("a product clip has no box: run prep first")
     S["tex"] = [c for c in clips if c["role"] == "texture"]
     S["matted"] = [c for c in S["prod"] if c["mask"]]
     air = next((c for c in clips if c["role"] == "air"), None)
@@ -1100,9 +1241,12 @@ def setup(path, model, length=None, seed=None):
         S["accent"] = v / np.linalg.norm(v) if np.linalg.norm(v) > .01 else None
     S["cues"] = []
     cut = sp.get("cut")
+    if not cut and not sp.get("style") and any(c["wide"] for c in S["prod"]):
+        sp["style"] = styles()[sp["model"]]         # the three fixed films frame an upright product; a wide one gets a planned film of the same name
     if not cut and sp.get("style"):
+        import cuts
         import director
-        cut = director.plan(sp, sp["style"], tracks(), len(S["prod"]), len(S["tex"]), air is not None, bool(S["matted"]))
+        cut = director.plan(sp, sp["style"], tracks(), len(S["prod"]), len(S["tex"]), air is not None, bool(S["matted"]), cuts.facts())
     if not cut:
         S["segs"] = {"calm": calm, "rhythm": rhythm, "editorial": editorial}[sp["model"]]()
         return
@@ -1302,7 +1446,14 @@ def prep(sp, clips):
                 line += "  NEEDS A BOX"
             else:
                 line += f'  outline: {c["matte"]}' + ("  (moves: held still when type goes behind it)" if c["moving"] else "")
+                if c.get("lost") is not None:
+                    warn.append(f'{c["id"]}: the product turns; the outline follows it for {c["lost"]:.1f} s, then its edge light fades. For a later part of the clip list the same file again with its own "from" and "box"')
+                if c["black"]:
+                    warn.append(f'{c["id"]}: a dark product in a dark room. Good before the lift; after it the plan takes your lighter clips. Ask for one on a light ground if there is none')
+                if c["wide"]:
+                    warn.append(f'{c["id"]}: wider than an upright frame can show. ' + ("Whole views set it on a coloured ground, close ones use the footage" if c["mask"] else "It needs an outline to be shown whole: draw `outline` by hand, or use a photo with a transparent ground"))
                 src = max(c["bx"][2] - c["bx"][0], c["bx"][3] - c["bx"][1]) / c["enlarged"]
+                line += f"  sharp up to size {src * 2.2:.0f}"
                 if src < 420:
                     warn.append(f'{c["id"]}: the product is only {src:.0f} px in the source; close shots will look soft')
         print(line)
@@ -1323,10 +1474,31 @@ def prep(sp, clips):
     for x in warn:
         print("warning:", x)
     print("look at", f)
+    cutouts = [(c, cv2.imread(c["mask"], 0)) for c in clips if c.get("mask")]
+    if cutouts:             # each product alone on grey, large: a bite in the outline is easy to miss on the grid
+        big = []
+        for c, m in cutouts:
+            ys, xs = np.nonzero(m)
+            a = m[..., None] / 255.
+            im = (raw(c["dir"], 1) * a + 120 * (1 - a))[max(0, ys.min() - 20):ys.max() + 20, max(0, xs.min() - 20):xs.max() + 20]
+            k = min(900 / im.shape[0], 900 / im.shape[1])
+            im = cv2.resize(im.astype(np.uint8), None, fx=k, fy=k, interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
+            im = np.pad(im, ((26, 900 - im.shape[0]), (0, 8), (0, 0)), constant_values=120)
+            cv2.putText(im, c["id"], (6, 18), 0, .5, (255, 255, 255), 1, cv2.LINE_AA)
+            big.append(im)
+        f = os.path.join(sp["root"], "prep-outline.jpg")
+        cv2.imwrite(f, np.hstack(big))
+        print("look at", f, "(every edge smooth and complete? the edge light draws this line)")
     if todo:
         die('read each product\'s "box": [left, top, right, bottom] in percent off prep.jpg, add it to film.json, run prep again')
     if not any(c.get("mask") for c in clips):
         print("warning: no outline: type goes in front of the product, and the held-product scene becomes plain cuts")
+
+
+def worker(*brief):
+    """a worker's start: read the brief, and leave with the main program. When that is killed its workers would stay behind and keep their memory"""
+    threading.Thread(target=lambda: (multiprocessing.parent_process().join(), os._exit(1)), daemon=True).start()
+    setup(*brief)
 
 
 @contextlib.contextmanager
@@ -1334,11 +1506,11 @@ def pool(n, *brief):
     """workers that share one brief. One that gets killed ends the job with a sentence; multiprocessing.Pool would wait for it forever"""
     from concurrent.futures import ProcessPoolExecutor
     from concurrent.futures.process import BrokenProcessPool
-    P = ProcessPoolExecutor(n, initializer=setup, initargs=brief)
+    P = ProcessPoolExecutor(n, initializer=worker, initargs=brief)
     try:
         yield P
     except BrokenProcessPool:
-        die("a render worker was stopped, most likely because the memory ran out: run the same command again with --workers 1")
+        die("a render worker was stopped. Unless another message stands above, the memory ran out: run the same command again with --workers 1")
     finally:
         P.shutdown(cancel_futures=True)
 
@@ -1376,7 +1548,9 @@ def check(f):
     a, z = int(S["film"]["at"]) + 1, min(int(END) - 2, len(y))
     low = [str(k) for k in range(a, z) if y[k] < min(50, .5 * np.median(y[a:z]))]
     if low:
-        print("WARN  much darker than the rest after the lift, at second " + ", ".join(low) + ": raise `exposure` on that clip")
+        e = [g[0] for g in S.get("segs", [])]
+        n = sorted({max(j for j, x in enumerate(e) if x <= int(k) + .5) for k in low}) if e else []
+        print("WARN  much darker than the rest after the lift, at second " + ", ".join(low) + (f' (shot {", ".join(map(str, n))} of the list)' if n else "") + ": show another clip there, or aim at an edge that has light on it: `\"at\": [0.95, 0.08]`. `exposure` only helps when the clip itself is too dark")
     l = loudness(f)
     print(f'{"PASS" if -16 < l < -13 else "FAIL"}  loudness {l:.1f} LUFS')
     return not black and -16 < l < -13
@@ -1405,8 +1579,6 @@ def main():
     sp, clips = read_spec(*brief)
     if a.cmd == "prep":
         return prep(sp, clips)
-    if any(not c.get("box") for c in clips if c["role"] == "product"):
-        die("a product clip has no box: run prep first")
     readable(sp)
     setup(*brief)          # cuts the clips once, before the workers start
     n = a.workers or workers()

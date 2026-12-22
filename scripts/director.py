@@ -25,9 +25,39 @@ def track_for(sp, st, tracks, L, r):
 
 
 class Cut:
-    def __init__(self, sp, st, r, products, textures, air, outlines, grid):
+    def __init__(self, sp, st, r, products, textures, air, outlines, grid, facts=None):
         self.sp, self.st, self.r, self.np, self.nt, self.air, self.lines, self.g = sp, st, r, products, textures, air, outlines, grid
         self.shots, self.seen, self.n, self.flow = [], {}, {}, r.choice([1, -1])
+        self.f = (facts or {}).get("product") or [dict(src=str(i), wide=False, black=False, dim=[], px=900., tall=1., stand=False, mask=outlines) for i in range(products)]
+        self.free = [i for i, f in enumerate(self.f) if f["mask"] and not f["stand"]]        # the clips a coloured ground can carry, in the order "stage" counts them
+        lead = next((i for i, f in enumerate(self.f) if f["mask"]), 0)
+        self.names = {"lead": lead, "wide": lead, "near": max(range(len(self.f)), key=lambda i: self.f[i]["tall"])}
+
+    def which(self, clip):
+        return self.names.get(clip, clip) if isinstance(clip, str) else clip % len(self.f)
+
+    def fitted(self, s, before):
+        """a product wider than the frame: its set cannot show it whole, so whole views stand on a coloured ground; close ones stay in the footage"""
+        for k in ("parts", "base", "picture", "fill"):
+            if k in s:
+                s = {**s, k: [self.fitted(x, before) for x in s[k]] if k == "parts" else self.fitted(s[k], before)}
+        if s.get("shot") != "product":
+            return s
+        i = self.which(s.get("clip", 0))
+        light = [k for k, f in enumerate(self.f) if not f["black"]]
+        if not before and self.f[i]["black"] and light:
+            i = light[self.turn("light", len(light))]
+            s = {**s, "clip": i, **({"at": self.seen_points(i, [("top", "shoulder"), ("left", "heart"), ("base", "low")])[0]} if s.get("at") and max(s["size"]) > 1200 else {})}
+        if not self.f[i]["wide"] or i not in self.free or (max(s["size"]) > 1200 and s.get("move") != "pull"):
+            return s
+        s = {k: v for k, v in s.items() if k not in ("dust", "sway", "from")}
+        return {**s, "shot": "stage", "size": [min(v, 900) for v in s["size"]], "clip": self.free.index(i), "ground": "ink" if before else self.fresh("wide ground", [g for g in self.st.get("grounds", []) if g not in ("ink", "night")] + ["stone"])}
+
+    def seen_points(self, clip, ways):
+        """close-ups that show something: a flat black product has it at its corners only"""
+        dim = self.f[self.which(clip)]["dim"]
+        ok = [w for w in ways if not any(p in dim for p in ([w] if isinstance(w, str) else w))]
+        return ok or ([(.94, .08), (.06, .92)] if isinstance(ways[0], str) else [((.94, .06), (.62, .05)), ((.06, .94), (.07, .60)), ((.94, .94), (.93, .62))])
 
     def fresh(self, key, pool):
         """something from the pool that was not used the last few times"""
@@ -58,16 +88,17 @@ class Cut:
 
     # --- the kinds of shot
     def macro(self, dur, before=False):
-        a, b = self.fresh("way", [("top", "shoulder"), ("shoulder", "corner"), ("left", "heart"), ("corner", "right"), ("low", "heart"), ("base", "low")])
+        clip = "near" if self.np > 2 and self.r.random() < .5 else self.turn("near", self.np)
+        a, b = self.fresh("way", self.seen_points(clip, [("top", "shoulder"), ("shoulder", "corner"), ("left", "heart"), ("corner", "right"), ("low", "heart"), ("base", "low")]))
         T = self.r.randint(1420, 1680)
         c = self.camera(dur, 0)
         c.pop("slide")
-        return dict(shot="product", clip="near" if self.np > 2 and self.r.random() < .5 else self.turn("near", self.np), size=[T, int(T * self.r.choice([.90, .93, 1.07]))],
+        return dict(shot="product", clip=clip, size=[T, int(T * self.r.choice([.90, .93, 1.07]))],
                     at=[a, b], y=960, **c, **{"from": r3(self.r.uniform(0, 3))}, **self.light(before))
 
     def close(self, dur, before=False):
-        T = self.r.randint(940, 1180)
-        return dict(shot="product", clip=self.turn("mid", self.np), size=[T, int(T * self.r.choice([.90, 1.08]))], at=self.fresh("mid at", ["shoulder", "heart", "top", "low"]),
+        T, clip = self.r.randint(940, 1180), self.turn("mid", self.np)
+        return dict(shot="product", clip=clip, size=[T, int(T * self.r.choice([.90, 1.08]))], at=self.fresh("mid at", self.seen_points(clip, ["shoulder", "heart", "top", "low"])),
                     **self.camera(dur, 110), **{"from": r3(self.r.uniform(0, 3))}, **self.light(before))
 
     def whole(self, dur, before=False):
@@ -111,8 +142,9 @@ class Cut:
             return dict(shot="panels", step=r3(max(.24, dur / 5)), base=self.macro(dur), parts=[self.mat(dur), self.macro(dur), self.mat(dur)])
         return self.stage(dur)
 
-    def add(self, t, shot, why, glue=None, dur=9.):
+    def add(self, t, shot, why, glue=None, dur=9., before=False):
         """glue: None picks a transition by the style's weights; short shots and neighbours of a transition stay plain"""
+        shot = self.fitted(shot, before)
         if glue is None:
             w = self.st.get("cuts", {})
             prev = self.shots[-1].get("in") if self.shots else None
@@ -148,7 +180,8 @@ def slots(r, room, grid, pace, tempo, turn=0):
     return out or [room]
 
 
-def plan(sp, st, tracks, products, textures, air, outlines):
+def plan(sp, st, tracks, products, textures, air, outlines, facts=None):
+    """facts: what the pack holds, clip by clip (cuts.facts); without it every clip counts as another picture of an upright product"""
     L = float(sp["length"])
     r = random.Random(f'{st["name"]} {sp.get("seed", 1)}')
     tr = track_for(sp, st, tracks, L, r)
@@ -157,7 +190,7 @@ def plan(sp, st, tracks, products, textures, air, outlines):
         g *= 2
     while g > .9:
         g /= 2
-    c = Cut(sp, st, r, products, textures, air, outlines, g)
+    c = Cut(sp, st, r, products, textures, air, outlines, g, facts)
     lift = clip(st.get("lift", .33) * L, min(3., L * .3), min(tr["before"], L * .45))
     hold = clip(.07 * L + 1.2, 2.0, 3.5)           # how long the name stays, fade included: enough to read, never a still end card
     land = clip(.10 * L + .4, 1.4, 3.6)
@@ -191,13 +224,13 @@ def plan(sp, st, tracks, products, textures, air, outlines):
             s, why = getattr(c, kind)(d, True), "only an edge, a piece" if kind != "mat" else "what it is made of, hardly lit"
         if i == 0 and st.get("line_at") == "open":
             s["type"] = [dict(text="$line", style=st.get("line", "track"), size=64, y=1560, **{"in": .5, "out": "cut"})]
-        c.add(t, s, why, dur=d)
+        c.add(t, s, why, dur=d, before=True)
         t += d
     if early:
         s = c.whole(wl, True)
         s.update(clip="lead", light=st.get("word_light", "glimpse"), size=[640, 590], y=1050, type=[word])
         s.pop("slide")
-        c.add(lift - wl, s, "the whole, dim, with the word", dur=wl)
+        c.add(lift - wl, s, "the whole, dim, with the word", dur=wl, before=True)
 
     # --- the lift
     t, stop = lift, end

@@ -337,6 +337,17 @@ def letters(s, dur, t0):
     return (lambda t, y: F.mx(*[f(t, y) for f in back])) if back else None, (lambda t, y=None: F.mx(*[f(t, y) for f in front])) if front else None
 
 
+def facts():
+    """what the director must know about the pack: which file each clip is, whether its set can show the product whole, how large it is in the source,
+    and which of its named points are nothing but black in a close-up"""
+    out = dict(product=[], texture=[dict(src=c["src"], zoom=c.get("zoom", 1.) * c["enlarged"]) for c in S["tex"]])
+    for c in S["prod"]:
+        x0, y0, x1, y1 = c["bx"]
+        dim = [k for k, p in POINTS.items() if F.murky(c, p)]
+        out["product"].append(dict(src=c["src"], wide=c["wide"], black=c["black"], dim=dim, px=float(max(x1 - x0, y1 - y0) / c["enlarged"]), tall=float(y1 - y0), stand=bool(c.get("stand")), mask=bool(c["mask"])))
+    return out
+
+
 # --- shots: name -> (maker, what it is, keys it takes). A maker gets the shot, its length and its start ----------------------
 def pick(v, matted=False):
     c = {"near": lambda: F.near(0), "wide": F.wide, "lead": lambda: F.behind(0)}[v]() if isinstance(v, str) else F.pick(int(v))
@@ -345,7 +356,7 @@ def pick(v, matted=False):
 
 def ends(v):
     """`at`: one place on the product, or two to travel between; names or [x, y] from 0 to 1"""
-    if isinstance(v, str) or not isinstance(v[0], (list, str)):
+    if isinstance(v, str) or isinstance(v[0], (int, float)):
         v = [v, v]
     return [POINTS[p] if isinstance(p, str) else tuple(p) for p in v]
 
@@ -354,6 +365,9 @@ side = lambda s: -1 if s.get("side") in ("left", -1) else 1
 
 
 def product(s, dur, t0):
+    c = pick(s.get("clip", 0))
+    if c["wide"] and c["mask"] and not c.get("stand") and (s.get("move") == "pull" or max(s.get("size", [700])) <= 1200):          # its set cannot show it whole: a coloured ground can
+        return stage({"ground": "stone" if LIGHTS[s.get("light", "sun")][1] == "before" else "fog", **s}, dur, t0)
     a, b = ends(s.get("at", "heart"))
     T0, T1 = s.get("size", [700, 640])
     back, front = letters(s, dur, t0)
@@ -448,13 +462,15 @@ def stage(s, dur, t0):
     """the product cut out on a seamless coloured ground, with its own shadow"""
     ok = [c for c in S["matted"] if not c.get("stand")]
     if not ok:
-        return product({**s, "light": s.get("light", "halo")}, dur, t0)
+        return product({k: v for k, v in {"light": "halo", **s}.items() if k != "ground"}, dur, t0)
     c = ok[s["clip"] % len(ok)] if isinstance(s.get("clip"), int) else ok[0]
     g, d = ground(s.get("ground", "bone")), side(s)
     lit, mv, ck = LIGHTS[s.get("light", "clean")][0](d), MOVES[s.get("move", "drift")][0] or MOVES["settle"][0], SPEEDS[s.get("speed", "normal")][0](dur)
-    mv = mv(dur)
+    mv = F.pull(s.get("land", 3.), dur) if s.get("move") == "pull" else mv(dur)
     T0, T1 = s.get("size", [760, 720])
     x0, y0, x1, y1 = c["bx"]
+    (ax, ay), (bx, by) = ends(s.get("at", "heart"))
+    T0, T1 = [T * min(1, 980 / (free(c, T) * (x1 - x0))) if T <= 900 else T for T in (T0, T1)]          # the whole product stays inside the frame, however wide it is
     y, slide = s.get("y", 1010), s.get("slide", 0)
     back, front = letters(s, dur, t0)
     last = t0 + dur > F.END - .01
@@ -462,18 +478,19 @@ def stage(s, dur, t0):
     def f(t, u):
         p = mv(u)
         k = free(c, T0) * (T1 / T0) ** p
-        M = np.float32([[k, 0, 540 + slide * (.5 - p) - k * (x0 + x1) / 2], [0, k, y - k * (y0 + y1) / 2]])
+        px, py = lerp(x0, x1, lerp(ax, bx, p)), lerp(y0, y1, lerp(ay, by, p))
+        M = np.float32([[k, 0, 540 + slide * (.5 - p) - k * px], [0, k, y - k * py]])
         q = lit(ss(cl(u / dur)), u)
         L = F.light(q["amb"], *q["beams"], pool=q["pool"], tint=q["tint"], room=q["room"], gobo=q["gobo"])
-        foot = k * (y1 - (y0 + y1) / 2) + y
+        foot, mid = k * (y1 - py) + y, 540 + slide * (.5 - p) + k * ((x0 + x1) / 2 - px)
         wall = .74 + .26 * np.exp(-(((YF - foot + 260) / 620) ** 2)) - .30 * bar(YF - foot - 30, 60) * np.exp(-np.maximum(0, YF - foot) / 900)
         im = g * wall[..., None] * (.45 + .62 * np.minimum(L, 1.3))
         m = cv2.warpAffine(F.mask(c["mask"]), M, (W, H), flags=cv2.INTER_LINEAR)
         cast = cv2.warpAffine(m, np.float32([[1, .16 * d, -.16 * d * foot + 26 * d], [0, .94, .06 * foot + 8]]), (W, H))
-        touch = np.exp(-(((XF - (540 + slide * (.5 - p))) / (k * (x1 - x0) * .52)) ** 2) ** 2 - ((YF - foot) / 16) ** 2)
+        touch = np.exp(-(((XF - mid) / (k * (x1 - x0) * .52)) ** 2) ** 2 - ((YF - foot) / 16) ** 2)
         im = im * (1 - .42 * F.blur(cast, 44) - .5 * touch * (1 - m))[..., None]
         if back:
-            a = back(t, k * (min(y0, c.get("top", y0)) - (y0 + y1) / 2) + y + 12)
+            a = back(t, k * (min(y0, c.get("top", y0)) - py) + y + 12)
             im = on(im, a * (1 - m), g, .8)
         F_ = cv2.warpAffine(F.frame(c, 0 if c["moving"] else s.get("from", 0.) + ck(u)), M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
         e = sum(F.contour(c, M, *a) for a in q["lamps"]) if q["lamps"] else 0
@@ -837,8 +854,8 @@ def proof(cut):
         for key, table in (("light", LIGHTS), ("move", MOVES), ("speed", SPEEDS), ("in", CUTS)):
             if key in s:
                 known(i, key, s[key], table)
-        if s.get("move") == "pull" and k != "product":
-            bad(i, '"pull" belongs to a product shot')
+        if s.get("move") == "pull" and k not in ("product", "stage"):
+            bad(i, '"pull" belongs to a product or stage shot')
         for key in ("size", "zoom"):
             if key in s and not (isinstance(s[key], list) and 1 <= len(s[key]) <= 2 and all(isinstance(v, (int, float)) and v > 0 for v in s[key])):
                 bad(i, f"{key} is two numbers: where the move starts and ends")

@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Self-check for film.py on made-up material: python3 test_film.py   (about two minutes; also proves the install)
+"""Self-check for film.py on made-up material: python3 test_film.py   (about a minute; also proves the install)
 
-The worst pack on purpose: one flat drawing of a bottle as a photo, no textures, no air, no date.
+test_film.py NAME runs one part only: fixed, free, shapes, sound, safety.
+The worst pack on purpose: flat drawings as photos, no textures, no air, no date.
 """
 import json
 import os
 import subprocess
 import sys
 import tempfile
-import time
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
 
-FILM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "film.py")
+HERE = os.path.dirname(os.path.abspath(__file__))
+FILM = os.path.join(HERE, "film.py")
+BOXED = [{"src": "p.png", "box": [34, 35.5, 66, 75.5]}]
 
 
 def run(*a, ok=True):
@@ -30,19 +33,33 @@ def bottle(path, w=1080, h=1920):
     cv2.imwrite(path, im)
 
 
-def main(d):
+def brief(d):
+    """a folder with the bottle in it; returns the brief's path and a function that writes it"""
     spec = os.path.join(d, "film.json")
-    base = dict(brand="TESTBRAND", word="hold", line="one line", notes=["one", "two", "three"], product=[{"src": "p.png"}])
 
     def write(**k):
         with open(spec, "w", encoding="utf-8") as f:
-            json.dump({**base, **k}, f)
+            json.dump({**dict(brand="TESTBRAND", word="hold", line="one line", notes=["one", "two", "three"], product=BOXED), **k}, f)
 
     bottle(os.path.join(d, "p.png"))
     write()
+    return spec, write
+
+
+def engine():
+    sys.path.insert(0, HERE)
+    import cuts
+    import director
+    import film
+    return film, cuts, director
+
+
+def fixed(d):
+    """the three fixed films, and prep"""
+    spec, write = brief(d)
+    write(product=[{"src": "p.png"}])
     assert "NEEDS A BOX" in run("prep", spec, ok=False)
-    boxed = [{"src": "p.png", "box": [34, 35.5, 66, 75.5]}]
-    write(product=boxed)
+    write()
     assert "outline: ok" in run("prep", spec)
     for m in ("calm", "rhythm", "editorial"):
         out = os.path.join(d, m + ".jpg")
@@ -53,14 +70,19 @@ def main(d):
             assert t.mean() > 12 and t.std() > 4, f"{m}: picture {i} is empty"
         dark, lit = im[:480, 1350:1620].mean(), im[:480, 540:810].mean()
         assert m == "editorial" or lit > dark * 1.3, f"{m}: the light does not open at the lift ({dark:.0f} to {lit:.0f})"
-    # free films: every style plans a sound cut at any length and for any pack, and the light opens at the lift
-    sys.path.insert(0, os.path.dirname(FILM))
-    import cuts
-    import director
-    import film
+    # a box on bare wall: no outline, and the film must still build with type in front
+    write(product=[{**BOXED[0], "outline": False}])
+    assert "no outline" in run("prep", spec)
+    run("stills", spec, "7.5", "9.4", "10.6", "28", "--model", "rhythm", "--out", os.path.join(d, "n.jpg"))
+
+
+def free(d):
+    """planned films: every style plans a sound cut at any length and for any pack, and the light opens at the lift"""
+    spec, write = brief(d)
+    film, cuts, director = engine()
     sp0, _ = film.read_spec(spec)
     film.S["spec"] = sp0
-    with open(os.path.join(os.path.dirname(FILM), "..", "references", "cuts.md"), encoding="utf-8") as f:
+    with open(os.path.join(HERE, "..", "references", "cuts.md"), encoding="utf-8") as f:
         cuts.proof(json.loads(f.read().split("```json")[1].split("```")[0]))         # the example in the guide is a real one
     for name, st in film.styles().items():
         for length in (6, 15, 30, 47, 60, 180):
@@ -72,10 +94,11 @@ def main(d):
                     assert 1.5 <= length - cut["name"] <= 3.6, f"{name} {length} s: the name stands too long"
     for m, length in (("noir", "12"), ("street", "17.5"), ("studio", "47")):
         plan = os.path.join(d, m + ".json")
+        write()
         run("plan", spec, "--model", m, "--length", length, "--out", plan)
         with open(plan, encoding="utf-8") as f:
             cut = json.load(f)
-        write(product=boxed, cut=m + ".json")
+        write(cut=m + ".json")
         out = os.path.join(d, m + ".jpg")
         run("stills", spec, str(cut["lift"] - 1), str(cut["lift"] + 1.2), str(cut["length"] - 1.5), "--out", out)
         im = [t.mean() for t in np.hsplit(cv2.imread(out)[:480, :810], 3)]
@@ -86,15 +109,55 @@ def main(d):
         json.dump(cut, f)
     said = run("stills", spec, "1", ok=False)
     assert '"disco" is unknown' in said and "whisper" in said and "Traceback" not in said, said[-400:]
-    # a box on bare wall: no outline, and the film must still build with type in front
-    write(product=[{"src": "p.png", "box": [34, 35.5, 66, 75.5], "outline": False}])
-    assert "no outline" in run("prep", spec)
-    run("stills", spec, "7.5", "9.4", "10.6", "28", "--model", "rhythm", "--out", os.path.join(d, "n.jpg"))
-    # the user's own track: the lift is found where the level jumps (20 s)
-    wav = os.path.join(d, "m.wav")
+
+
+def shapes(d):
+    """a wide product, a transparent photo, a strong colour, a black flat product and a screen to fill"""
+    spec, write = brief(d)
+    im = cv2.imread(os.path.join(d, "p.png"))[:900, :]
+    wide = np.full((900, 1600, 3), 60, np.uint8)
+    cv2.rectangle(wide, (160, 330), (1440, 610), (30, 30, 200), -1)
+    cv2.imwrite(os.path.join(d, "wide.png"), wide)
+    clear = np.zeros((700, 1500, 4), np.uint8)
+    cv2.rectangle(clear, (100, 200), (1400, 520), (30, 30, 200, 255), -1)
+    cv2.imwrite(os.path.join(d, "clear.png"), clear)
+    dark = np.full((1920, 1080, 3), 200, np.uint8)
+    cv2.rectangle(dark, (300, 500), (780, 1500), (6, 6, 6), -1)
+    cv2.imwrite(os.path.join(d, "dark.png"), dark)
+    cv2.imwrite(os.path.join(d, "app.png"), np.full((900, 420, 3), (40, 200, 40), np.uint8))
+    white = cv2.rectangle(dark.copy(), (330, 540), (750, 1460), (250, 250, 250), -1)
+    cv2.imwrite(os.path.join(d, "phone.png"), white)
+    phone = {"src": "phone.png", "box": [27.8, 26, 72.2, 78.1], "screen": {"src": "app.png", "quad": [[30.6, 28.1], [69.4, 28.1], [69.4, 76], [30.6, 76]]}}
+    write(product=[{"src": "wide.png", "box": [10, 36.6, 90, 67.8]}, {"src": "clear.png"}, {"src": "dark.png", "box": [27.8, 26, 72.2, 78.1]}, phone])
+    said = run("prep", spec)
+    assert said.count("wider than an upright frame") == 1 and "its own transparency" in said, said
+    film, cuts, director = engine()
+    film.setup(spec, "velocity", 15)
+    a, b, k, p = film.S["prod"]
+    assert a["wide"] and not b["wide"] and 1 <= a["gain"] < 1.5, "a strong red must not be raised until it is pink"
+    f = cuts.facts()["product"]
+    assert "heart" in f[2]["dim"] and not f[0]["dim"], "the middle of a black product is black in a close-up, a red one is not"
+    x0, y0, x1, y1 = [int(v) for v in p["bx"]]
+    assert np.abs(film.raw(p["dir"], 1)[(y0 + y1) // 2, (x0 + x1) // 2] - (38, 188, 38)).max() < 14, "the screen does not show the person's picture"
+    for seed in range(1, 6):        # every whole view of the wide product stands on a ground that holds it
+        cut = director.plan({**film.S["spec"], "seed": seed}, film.S["spec"]["style"], film.tracks(), 4, 0, False, True, cuts.facts())
+        flat = [s for s in cut["shots"] if s["shot"] == "product" and s.get("clip") == 0 and max(s["size"]) <= 1200]
+        assert not flat, f"seed {seed}: the wide product is cut off in {flat}"
+    write(product=[{"src": "wide.png", "box": [10, 36.6, 90, 67.8]}], length=15, model="studio")
+    out = os.path.join(d, "w.jpg")
+    run("stills", spec, "14", "--out", out)
+    t = cv2.imread(out)[:480, :270].astype(int)
+    red = (t[..., 2] - t[..., 1] > 60).any(0)
+    assert 120 < red.sum() < 262 and not red[:3].any() and not red[-3:].any(), f"the wide product is not whole at the end ({red.sum()} of 270 columns)"
+
+
+def sound(d):
+    """the person's own track: the lift is found where the level jumps (20 s)"""
+    spec, write = brief(d)
+    film, cuts, director = engine()
+    wav, out = os.path.join(d, "m.wav"), os.path.join(d, "mix.wav")
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=220:d=50", "-af", "volume='if(lt(t,20),0.05,0.8)':eval=frame", wav], check=True)
-    out = os.path.join(d, "mix.wav")
-    write(music={"src": "m.wav"}, model="calm", product=[{"src": "p.png", "box": [34, 35.5, 66, 75.5]}])
+    write(music={"src": "m.wav"}, model="calm")
     sp, _ = film.read_spec(spec)
     x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", wav, "-ac", "2", "-ar", "48000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32).reshape(-1, 2)
     assert film.find_lift(x.astype(float), 10.0) == 20.0
@@ -102,15 +165,19 @@ def main(d):
     assert all(0 < t < film.END and k in film.SOUND for t, k in film.cues())
     film.mix(sp, out)
     assert abs(film.loudness(out) + 14.5) < 1.5
-    # bad input stops with a sentence, not a traceback
+
+
+def safety(d):
+    """bad input stops with a sentence, a killed worker ends the job, a stopped render leaves the earlier film alone"""
+    spec, write = brief(d)
+    film, _, _ = engine()
     write(brand="日本")
     assert 'set "font" in film.json' in run("prep", spec, ok=False)
     write(brand="سلام")
     assert "right to left" in run("prep", spec, ok=False)
     write(product=[{"src": "gone.mp4"}])
     assert "no such file" in run("prep", spec, ok=False)
-    # a killed worker ends the job with a sentence, and a stopped render leaves the earlier film alone
-    write(product=boxed, length=8, model="studio")
+    write(length=8, model="studio")
     try:
         with film.pool(2, spec, None) as P:
             list(P.map(os._exit, [1]))
@@ -120,16 +187,32 @@ def main(d):
     keep = os.path.join(d, "keep.mp4")
     with open(keep, "wb") as f:
         f.write(b"the good film")
-    p = subprocess.Popen([sys.executable, FILM, "draft", spec, "--workers", "2", "--out", keep], stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen([sys.executable, FILM, "draft", spec, "--workers", "2", "--out", keep], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     p.stdout.readline()             # the first word on its progress: it is rendering
     p.kill()
-    p.wait()
+    p.communicate(timeout=30)       # returns when nobody holds its output any more: its workers and its ffmpeg left with it
     with open(keep, "rb") as f:
         assert f.read() == b"the good film", "a stopped render destroyed the earlier film"
-    time.sleep(3)                   # its ffmpeg lets go of the unfinished file
+
+
+PARTS = [free, fixed, shapes, safety, sound]
+
+
+def part(f):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        f(d)
 
 
 if __name__ == "__main__":          # the workers import this file
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        main(d)
-    print("PASS")
+    todo = [f for f in PARTS if not sys.argv[1:] or f.__name__ in sys.argv[1:]]
+    if len(todo) == 1:
+        part(todo[0])
+        print("PASS", todo[0].__name__)
+        sys.exit()
+    film = engine()[0]
+    with ThreadPoolExecutor(max(1, film.workers() // 3)) as P:          # each part in a process of its own, as many at once as the memory allows
+        rs = list(P.map(lambda f: subprocess.run([sys.executable, os.path.abspath(__file__), f.__name__], capture_output=True, text=True, errors="replace"), todo))
+    for r in rs:
+        print((r.stdout + r.stderr[-2500:]).strip())
+    print("FAIL" if any(r.returncode for r in rs) else "PASS")
+    sys.exit(any(r.returncode for r in rs))
