@@ -1,12 +1,12 @@
 <!doctype html>
 <!--
-  Teaser template: pre-release, 15 s, 1080x1920, fictional brand "NOCTA".
+  Teaser template: pre-release, 15 s, 1080x1920, BRAND is a placeholder.
   Beats: hook 0-3.6 | build 3.6-9.0 (3 fragments x 1.8 s) | reveal 9.0-12.8 | end card 12.8-15.
   Copy, colours and date are variables. Timing table: the teaser skill's references/structure.md (sheet A).
   Delete #end-cta if the person gave no call to action; never invent one.
 -->
 <html lang="en" data-resolution="portrait" data-composition-variables='[
-  {"id":"brand","type":"string","label":"Wordmark","default":"NOCTA"},
+  {"id":"brand","type":"string","label":"Wordmark","default":"BRAND"},
   {"id":"hook","type":"string","label":"Hook line (max 5 words)","default":"Something new is listening."},
   {"id":"word1","type":"string","label":"Build word 1","default":"Quieter."},
   {"id":"word2","type":"string","label":"Build word 2","default":"Closer."},
@@ -111,7 +111,7 @@
 
     <!-- END CARD 12.8-15: hard cut, held still to the last frame -->
     <section id="endcard" class="clip scene" data-start="12.8" data-duration="2.2" data-track-index="0">
-      <p id="end-wordmark" class="line wordmark" data-var-text="brand">NOCTA</p>
+      <p id="end-wordmark" class="line wordmark" data-var-text="brand">BRAND</p>
       <p id="end-date" class="line date" data-var-text="date">03.14.27</p>
       <p id="end-cta" class="line low cta" data-var-text="cta">Join the waitlist</p>
     </section>

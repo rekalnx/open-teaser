@@ -1,14 +1,21 @@
 # teaser
 
-A skill for AI agents (Hermes Agent, or any agent that reads `SKILL.md`) that makes short product teasers: 10-30 s, 9:16 or 16:9, written as HTML and rendered to MP4 with [HyperFrames](https://github.com/heygen-com/hyperframes).
+A skill for AI agents (Hermes Agent, or any agent that reads `SKILL.md`) that makes short product teasers from real footage and photos. It has two engines:
 
-It works from the product's own pictures: hand it a few photos and a short clip, and it cuts them like a brand film. Shot scales change on every cut, the stills get light sweeps and focus pulls, one word is filled with the product's material, every cut sits on the music's beat, and the name lands on a hard-cut end card. The timings and eases come from frame-by-frame measurements of brand teasers and launch films.
+- **Film engine** (`scripts/film.py`): a 30 s vertical film with sound, in three models. It relights the footage, finds the product's outline, sets type behind the product and lands the cuts on the music. Python only.
+- **Composer** (`scripts/build.py`): 10-24 s, 9:16 or 16:9, many edit styles, written as HTML and rendered to MP4 with [HyperFrames](https://github.com/heygen-com/hyperframes).
+
+The composer works from the product's own pictures: hand it a few photos and a short clip, and it cuts them like a brand film. Shot scales change on every cut, the stills get light sweeps and focus pulls, one word is filled with the product's material, every cut sits on the music's beat, and the name lands on a hard-cut end card. The timings and eases come from frame-by-frame measurements of brand teasers and launch films.
 
 ## What's inside
 
 ```
 SKILL.md                    the procedure and the rules
-references/                 brief, assets, concept, structure, design, motion, sound, QA
+references/                 film (the film engine), brief, assets, concept, structure, design, motion, sound, QA
+scripts/film.py             film engine: calm, rhythm, editorial
+scripts/test_film.py        its self-check, about a minute
+scripts/build.py            composer: style + pack + copy + music -> HyperFrames project
+bank/                       edit styles, engine kit, music, sound effects, the film engine's music and typeface
 templates/product-20s/      a 20 s 9:16 teaser built from an asset pack (fictional speaker, music included)
 templates/vertical-15s/     a 15 s 9:16 type-only teaser for when there are no pictures
 templates/asset-builder/    renders a product pack in three.js for simple shapes
@@ -23,11 +30,25 @@ scripts/qa.py               checks a rendered teaser and makes a contact sheet
 git clone https://github.com/rekalnx/teaser-skill ~/.hermes/skills/creative/teaser
 ```
 
-Then send the agent your product photos and ask for a teaser.
+Then send the agent your product footage or photos and ask for a teaser.
 
 ## Requirements
 
-Node 22.19+ with `npx`, ffmpeg and ffprobe, Python 3 (standard library only). HyperFrames downloads a headless Chrome on first use. Tested with HyperFrames CLI 0.10.56.
+ffmpeg and ffprobe, Python 3.
+
+Film engine: `sudo apt install python3-numpy python3-scipy python3-opencv python3-pil`, then `python3 scripts/test_film.py`.
+
+Composer: Node 22.19+ with `npx`. HyperFrames downloads a headless Chrome on first use. Tested with HyperFrames CLI 0.10.56.
+
+## Make a film by hand
+
+Write a `film.json` beside your clips (see `references/film.md`), then:
+
+```bash
+python3 scripts/film.py prep film.json     # look at prep.jpg, add the product boxes, run again
+python3 scripts/film.py stills film.json
+python3 scripts/film.py final film.json --model calm
+```
 
 ## Try the template by hand
 
@@ -43,6 +64,7 @@ Swap the files in `assets/img/` and `assets/clip/` for your own product's pictur
 
 ## Notes
 
+- The film engine's music is by Scott Buckley (CC BY 4.0). The credit line it prints must go in the caption. See `bank/film/CREDITS.md`.
 - The template's music is "78 PULSE" by kjartan_abel (CC BY 4.0). Credit it when you publish a video that uses it. See `templates/product-20s/CREDITS.md`.
 - Use only brand assets you have the rights to. The skill never redraws a logo; without a logo file it sets the name in type.
 

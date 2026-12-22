@@ -1,5 +1,5 @@
 #!/bin/bash
-# Renders the example pack (HALDE) into ./pack. Run from the builder dir after setup.py.
+# Renders the example pack (a fictional speaker) into ./pack. Run from the builder dir after setup.py.
 # path = path traced still (~1.5 min each at 1800x2400 on a laptop GPU), raster = still or clip in seconds.
 # No GPU: render only raster shots, or path stills at 600x800 with samples 16, and expect noise.
 set -u

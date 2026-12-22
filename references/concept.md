@@ -12,7 +12,7 @@ What separated the best teasers measured was not effects but **one concept** tha
 
 Write each candidate as one line: `trait -> analogue -> motion -> turn | device`.
 
-Example (fictional earbuds "NOCTA", the template): `quiet -> a single point of sound -> a ring draws around it, the film pulls back -> the point and ring become the product mark before the name cuts in | fragments (grille dots, ear-cup arcs, light along a pill-shaped edge)`.
+Example (fictional earbuds, the template): `quiet -> a single point of sound -> a ring draws around it, the film pulls back -> the point and ring become the product mark before the name cuts in | fragments (grille dots, ear-cup arcs, light along a pill-shaped edge)`.
 
 More fictional examples:
 - Running shoe, "light": `light -> a footprint -> it fades before it fully lands, three times, faster -> the last print is the logo | sole-pattern macro crops`.

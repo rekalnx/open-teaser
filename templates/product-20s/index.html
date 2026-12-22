@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Product teaser template: 20 s, 1080x1920, built from an asset pack. Example product: "HALDE", a fictional speaker.
+  Product teaser template: 20 s, 1080x1920, built from an asset pack. The example product is a fictional speaker; BRAND is a placeholder.
   Every cut sits on a beat of assets/audio/music.m4a (104 bpm; beat list in the skill's references/structure.md, sheet E).
 
   Shot      time          slot                         move
@@ -34,7 +34,7 @@
   - #endring, #topglow, #clipglow, #hero and #date can each be deleted; the script skips what is missing.
 -->
 <html lang="en" data-resolution="portrait" data-composition-variables='[
-  {"id":"brand","type":"string","label":"Wordmark","default":"HALDE"},
+  {"id":"brand","type":"string","label":"Wordmark","default":"BRAND"},
   {"id":"hook","type":"string","label":"Hook line (2-4 words, shown from frame 0)","default":"Listen closely."},
   {"id":"word","type":"string","label":"One word, filled with the material (max 6 letters)","default":"QUIET"},
   {"id":"tag","type":"string","label":"Reveal line (max 5 words)","default":"Light you can hear."},
@@ -136,7 +136,7 @@
 
   <script>
     const v = (window.__hyperframes && window.__hyperframes.getVariables) ? window.__hyperframes.getVariables() : {};
-    const BRAND = v.brand || "HALDE", HOOK = v.hook || "Listen closely.", WORD = v.word || "QUIET";
+    const BRAND = v.brand || "BRAND", HOOK = v.hook || "Listen closely.", WORD = v.word || "QUIET";
     const TAG = v.tag || "Light you can hear.", DATE = v.date ?? "03.27", ACC = v.accent || "#FF7A2F";
     const GROUND = v.ground || "#050506", TINT = v.tint || "";
     // shrink a one-line text until it fits its safe-zone box (runs again once the bundled fonts are in)

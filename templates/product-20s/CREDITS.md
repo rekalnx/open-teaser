@@ -16,4 +16,4 @@ Caption credit: Music: "78 PULSE" by kjartan_abel (freesound.org), CC BY 4.0.
 
 ## Pictures and clip
 
-The HALDE product, its stills and its clip are fictional and rendered for this skill with three.js. `grain.png` is generated noise. Free to reuse.
+The example product, its stills and its clip are fictional and rendered for this skill with three.js. `grain.png` is generated noise. Free to reuse.

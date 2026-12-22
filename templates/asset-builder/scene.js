@@ -1,4 +1,4 @@
-// HALDE: a fictional speaker, built to produce a product asset pack (stills and short clips).
+// A fictional speaker, built to produce a product asset pack (stills and short clips).
 // One scene, many camera "shots"; `poseAt(t)` reads only t and the shot variable.
 
 export function createScene(THREE, { aspect, shot, transparent, colorway }) {

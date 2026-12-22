@@ -9,7 +9,7 @@ teaser.json (paths are relative to the json file):
   "product": "wireless speaker", "traits": ["quiet", "precise"],   # ... these words (used by "auto"; seed varies it)
   "format": "9:16",                 # or "16:9"
   "length": 20,                     # seconds, 10-24
-  "brand": "HALDE", "date": "08.08", "accent": "#FF7A2F",
+  "brand": "<brand name>", "date": "08.08", "accent": "#FF7A2F",
   "copy": {"hook": "Listen closely.", "word": "QUIET", "tag": "Machined aluminium", "line": "Sound, distilled.", "cta": ""},
   "assets": {"detail-a": "pack/detail-a.jpg", "detail-b": "...", "hero": "...", "alt": "...", "silhouette": "...",
              "clip-a": "pack/clip-a.mp4", "logo": "pack/logo.png"},
@@ -356,7 +356,7 @@ def main():
         is_video = src.startswith("assets/clip/")
         size = probe_size(assets[key]) or (1, 1)
         up = max(W / size[0], H / size[1]) * max(1.0, float(amod.get(key, {}).get("zoom", 1)))
-        if up > 2.0 and key not in soft:  # past 2x a picture turns visibly soft (the SENJA test: 3-7x read as mush)
+        if up > 2.0 and key not in soft:  # past 2x a picture turns visibly soft (3-7x reads as mush)
             soft[key] = up
         cls = "plate" + (" cover-34" if size[0] >= size[1] and H > W and not is_video else "")
         f, spot[0] = filt, float(look.get("spot", 0))

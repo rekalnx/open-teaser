@@ -1,7 +1,7 @@
 ---
 name: teaser
-description: Make a short product teaser film (10-24 s, vertical 9:16 or horizontal 16:9) from the product's own photos or video, cut like a brand teaser - pick one of the edit styles in the bank (or let it pick), and a composer builds a HyperFrames project with transitions, camera moves, kinetic type, grade, music and sound effects cut on the beat, and a hard-cut end card; then a QA pass on the rendered file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
-version: 3.1.0
+description: Make a short product teaser film from the product's own footage or photos, cut like a brand teaser. Two engines - a film engine for 30 s vertical films with sound in three models (calm, rhythm, editorial), and a HyperFrames composer with a bank of edit styles for 10-24 s in 9:16 or 16:9. Both come with music, a grade, type that is part of the picture and checks on the finished file. Use for teaser, coming-soon, launch, countdown or short promo videos for a product, app, event or drop.
+version: 4.0.0
 author: rekalnx
 license: MIT
 platforms: [linux, macos, windows]
@@ -19,7 +19,21 @@ metadata:
 
 A teaser sells curiosity, not features: one idea, very few words, the product half-hidden, the name and date landing at the very end. It is made of **pictures**: the product's own photos or video, cut at a new scale on every beat, graded into one film, with type that is part of the design.
 
-This skill is a **skill + bank**:
+## Which engine
+
+| The person has | Use |
+|---|---|
+| Real footage or photos of the product, and wants a vertical teaser (**the default**) | **Film engine**: `scripts/film.py`, 30 s, 9:16. Read `references/film.md` and follow its steps. Everything below about HyperFrames, the procedure and the teaser laws belongs to the composer: skip it |
+| A 16:9 film, 10-24 s, or a product that must stay hidden | **Composer**: the procedure below |
+| No pictures at all | Hand-built `templates/vertical-15s/`; say it is the low-ceiling version |
+
+Film engine, first time on a machine: it needs `python3-numpy python3-scipy python3-opencv python3-pil` (apt; ask before installing), then `python3 ${HERMES_SKILL_DIR}/scripts/test_film.py` must print PASS. Node is not needed.
+
+Both engines: **no placeholder and no name from an example may reach the film.** Every word on screen comes from the person or was approved by them.
+
+## The composer
+
+A **skill + bank**:
 
 - `bank/styles/` holds edit recipes. Each is a complete look: palette and grade, typefaces, the shot sequence with its transitions, camera moves, type animations, effects, end card and the kind of music. Two teasers from the same pack in two styles should look like two different agencies cut them.
 - `bank/kit/` is the engine the styles call: transitions, camera moves, type effects, overlays and end cards.
@@ -28,14 +42,14 @@ This skill is a **skill + bank**:
 
 HyperFrames owns the render contract and the CLI. This skill owns the method, the styles and the QA gates.
 
-## When to use
+## When to use this skill
 
 - "Make a teaser / coming-soon / launch video / promo for <product>"
 - A short film that announces something: a product, an app, a feature, an event, a drop, a date.
 
-Not for explainers (dense information), tutorials, or anything longer than ~30 s: use the `hyperframes` skill for those.
+Not for explainers (dense information), tutorials, or anything longer than 30 s: use the `hyperframes` skill for those.
 
-## Step 0 - before anything (every session)
+## Step 0 - before the composer (every session)
 
 `${HERMES_SKILL_DIR}` below is the folder this SKILL.md is in. Set `HYPERFRAMES_NO_TELEMETRY=1` and `DO_NOT_TRACK=1` in the shell before any `npx hyperframes` command.
 
@@ -43,7 +57,7 @@ Not for explainers (dense information), tutorials, or anything longer than ~30 s
 2. If a `hyperframes` skill is installed, its command names win where they differ from this file (`check` vs older `lint`).
 3. Never run telemetry, account or usage commands (`events`, `usage`, `memory`, `share`, `publish`) unless the person asks.
 
-## Procedure
+## Procedure (composer)
 
 1. **Brief** - `references/brief.md`. Ask once, in one message: what the product is and its one key trait, brand name, date or CTA, the pictures or video (as *files*, not chat photos: chat apps compress them), logo file, accent colour, aspect (default 9:16), length (default 20 s). PRE-RELEASE (product concealed) or RELEASE (product shown). Missing answers take the defaults there; list every placeholder in the delivery note.
 2. **Pack** - `references/assets.md`. Put what arrived in a folder and look at every file. Assign files to slots by what they show: `hero` (the whole product), `detail-a` and `detail-b` (close-ups of the material), `alt` (a second angle), `silhouette` (rim-lit, dark), `clip-a` (something moving), `logo`.
@@ -53,7 +67,7 @@ Not for explainers (dense information), tutorials, or anything longer than ~30 s
    ```json
    {"style": "noir-macro", "format": "9:16", "length": 20,
     "product": "wireless speaker", "traits": ["quiet", "precise"],
-    "brand": "HALDE", "date": "08.08", "accent": "#FF7A2F",
+    "brand": "<brand name>", "date": "08.08", "accent": "#FF7A2F",
     "copy": {"hook": "Listen closely.", "word": "QUIET", "tag": "Machined aluminium", "line": "Sound, distilled.", "cta": ""},
     "assets": {"hero": "pack/hero.jpg", "detail-a": "pack/macro.jpg",
                "detail-b": {"src": "pack/demo.mp4", "from": 6.0, "zoom": 2.0, "focus": [50, 60]},
@@ -74,7 +88,7 @@ Not for explainers (dense information), tutorials, or anything longer than ~30 s
    Fix every FAIL, weigh every WARN, then **look at the contact sheet** it writes, every frame, against `references/qa.md`, the template tells at the end of `references/craft.md` and "The bar" in `bank/styles/README.md`. Do the three-frame test (first frame, densest frame, end card: one film, one idea?). A frame that reads as a slideshow, a blown-out photo, unreadable type or an empty frame is a fail even when qa.py passes. To fix: another `--seed`, another style, or a copy of the style JSON with the shot changed: keep the copy next to `teaser.json` and set `"style": "my-style.json"` (move it into `bank/styles/` only if it clears the bar).
 8. **Final render and delivery** - `npx hyperframes render --crf 20 -o <name>.mp4` (20 s at `--crf 20` is about 15-40 MB; Telegram bots send at most 50 MB; use `--crf 23` if bigger), run `qa.py` once more, then send the file. On Telegram, put `[[as_document]]` on the last line so it keeps full quality. The delivery note says: length, aspect, style and concept in one line, the music credit from the project's `CREDITS.md` to paste into the caption when the track is CC BY, and every placeholder still in it (type-only wordmark, invented date, soft slots).
 
-## Teaser laws (from 10 measured brand teasers and published practice; numbers and grades in `references/craft.md`)
+## Teaser laws (composer; from 10 measured brand teasers and published practice; numbers and grades in `references/craft.md`)
 
 1. **One idea.** One visual metaphor carries the film. Not a feature list.
 2. **Conceal.** PRE-RELEASE never shows the whole product lit: macro crops, silhouette, light, a fragment. Leave `hero` out of the pack: the shots that need it drop out, and the composer spreads the rest over the beats. RELEASE holds the whole product back until late too. Never invent UI, specs or a product render.
@@ -103,6 +117,9 @@ When the person wants something no style does, build by hand from a template and
 
 | File | What |
 |---|---|
+| `scripts/film.py`, `references/film.md` | Film engine (`prep`, `stills`, `draft`, `final`) and its guide |
+| `scripts/test_film.py` | Self-check of the film engine on made-up material |
+| `bank/film/` | The film engine's music, lift times, typeface and credits |
 | `bank/styles/*.json`, `README.md` | Edit styles; the style format, every transition, move and type effect, and the bar a style must clear |
 | `bank/kit/teaser-kit.js`, `.css` | The engine (TK): transitions, camera moves, type fx, overlays, end cards |
 | `bank/music/`, `bank/sfx/` | Music beds with beat grids, sound effects, `index.json`, `CREDITS.md` |
