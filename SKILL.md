@@ -33,6 +33,7 @@ A teaser sells curiosity, not features: one idea, very few words, the product ha
 - `film.py draft` is a sketch with 15 pictures a second, for order, words and sound. Say so when you send it, and never hand it over as the film.
 - Making a smaller copy or converting it (`ffmpeg`)? Keep the rate: no `-r 30`, no `fps=30`. Check with `ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate -of csv=p=0 FILE`: it must say `60/1`.
 - Clips may come with 24, 25 or 30: both engines make the pictures between them. Clips filmed with 60 look best, so ask for that setting when somebody still has to film.
+- Grain or a texture you add yourself changes in every picture too. If it stands still for a few, the encoder holds slow movement with it, and the film looks like 30.
 
 ## Which engine
 

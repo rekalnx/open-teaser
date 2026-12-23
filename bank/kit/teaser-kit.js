@@ -382,7 +382,7 @@
 
   // ======================= FX OVERLAYS =======================
   TK.fx.grain = function (o) { var g2 = $("#tk-grain"), dur = o.duration || C.duration; set(g2, { opacity: o.level == null ? 0.12 : o.level }, 0);
-    for (var i = 0, t = 0; t < dur; i++, t = i / 12) set(g2, { x: ((i * 137) % 64) - 32, y: ((i * 89) % 64) - 32 }, t); };
+    for (var i = 0; i < dur * 60; i++) set(g2, { x: ((i * 137) % 64) - 32, y: ((i * 89) % 64) - 32 }, i / 60); };      // new in every picture: grain that stands still makes the encoder hold slow movement
   TK.fx.vignette = function (o) { set($("#tk-vignette"), { opacity: o.level == null ? 1 : o.level }, 0); };
   TK.fx.flash = function (o) { var f = $("#tk-flash"); set(f, { background: o.color || "#FFFFFF" }, o.t);
     ft(f, { opacity: 0 }, { opacity: o.peak || 0.35, duration: (o.d || 0.25) * 0.25, ease: "power2.in" }, o.t);

@@ -200,8 +200,8 @@
     tl.fromTo("#sweep7", { xPercent: -60 }, { xPercent: 60, duration: 2.0, ease: "power2.inOut" }, 14.4);
     words(document.getElementById("tag"), TAG).forEach((s, i) => tl.set(s, { opacity: 1 }, 15.02 + i * 0.27));
 
-    // film grain: a new offset 12 times a second, seek-safe
-    for (let i = 0, t = 0; t < 20; i++, t = i / 12) {
+    // film grain: a new offset in every picture (grain that stands still makes the encoder hold slow movement), seek-safe
+    for (let i = 0, t = 0; t < 20; i++, t = i / 60) {
       tl.set("#grain", { x: ((i * 137) % 64) - 32, y: ((i * 89) % 64) - 32 }, t);
     }
 

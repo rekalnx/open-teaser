@@ -1402,7 +1402,7 @@ def grade(im, t, tone=TONE, vig=None, coarse=1, hue=None, shade=None):
     im = cv2.add(im, cv2.resize(cv2.GaussianBlur(h, (0, 0), 9) * np.array([.35, .45, .62], np.float32) + cv2.GaussianBlur(h, (0, 0), 34) * np.array([.22, .24, .26], np.float32), (W, H)))
     im = tone[cv2.multiply(im, VIG3 if vig is None else vig, scale=1.15 * 65535 / 4, dtype=cv2.CV_16U)]
     l = cv2.transform(im, np.full((1, 3), 1 / 3, np.float32))
-    y, x = np.random.default_rng(int(t * 30 + 1e-6)).integers(0, 240, 2)           # grain stays for two pictures: finer it only costs file size
+    y, x = np.random.default_rng(int(t * FPS + 1e-6)).integers(0, 240, 2)          # new grain in every picture: where it stands still, the encoder lets slow movement stand still too
     d = 1 - l
     a = cv2.multiply(grain()[y:y + H, x:x + W], (.35 + 2 * l * d) * coarse) - .12 * l
     d = d * d * d
@@ -1956,7 +1956,7 @@ def main():
     total = int(END * fps)
     rate = int(max(5000, 45 * 8000 / END))         # up to 70 s the file stays under the 50 MB a chat bot may send
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "mjpeg", "-framerate", str(fps), "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-                           "-c:v", "libx264", "-crf", "23", "-maxrate", f"{rate}k", "-bufsize", f"{2 * rate}k", "-preset",
+                           "-c:v", "libx264", "-crf", "23" if a.cmd == "draft" else "21", "-maxrate", f"{rate}k", "-bufsize", f"{2 * rate}k", "-preset",
                            "veryfast" if a.cmd == "draft" else "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "224k", "-shortest", "-movflags", "+faststart", part], stdin=subprocess.PIPE)
     t0 = said = time.time()
     first = 0

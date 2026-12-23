@@ -508,6 +508,9 @@ def smooth(d):
     pics = [cv2.resize(film.scene(t + i / 60), (270, 480), interpolation=cv2.INTER_AREA) for i in range(9)]
     step = [float(np.abs(p - q).mean()) for p, q in zip(pics, pics[1:])]
     assert min(step) > .3 * max(step) > 0, f"pictures come twice: {step}"
+    flat = np.full((film.H, film.W, 3), .4, np.float32)
+    g = [film.grade(flat.copy(), i / 60).astype(int) for i in range(4)]
+    assert all(np.abs(p - q).mean() > .5 for p, q in zip(g, g[1:])), "the grain stands still for more than one picture: the encoder then holds slow movement"
     slow = os.path.join(d, "slow.mp4")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(d, "go30.mp4"), "-f", "lavfi", "-i", "sine=d=1", "-shortest", slow], check=True)
     assert not film.check(slow, True), "a film with 30 pictures a second passes as finished"
