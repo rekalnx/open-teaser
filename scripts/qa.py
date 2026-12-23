@@ -73,11 +73,11 @@ def cuts(path, w=72, h=128):
     """Hard cuts from frame differences. ffmpeg's scene score misses cuts between
     dark, minimal frames, so: mean absolute difference of consecutive 72x128 grey
     frames, and a cut is a frame whose difference is a spike against its neighbours."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", f"scale={w}:{h},format=gray",
+    fps = 30          # the limits below were measured on films with 30 pictures a second
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", f"fps={fps},scale={w}:{h},format=gray",
                           "-f", "rawvideo", "-"], capture_output=True).stdout
     n = w * h
     frames = [raw[i:i + n] for i in range(0, len(raw) - n + 1, n)]
-    fps = probe(path)["fps"]
     d = [0.0] + [sum(abs(a - b) for a, b in zip(f0, f1)) / n for f0, f1 in zip(frames, frames[1:])]
     out = []
     for i in range(1, len(d)):
@@ -138,7 +138,8 @@ def main():
     vertical = p["h"] > p["w"]
     d = p["duration"]
     add("PASS" if 8 <= d <= 45 else "WARN", "length", f"{d:.2f} s (teasers: 10-30 s, hard limit 45)")
-    add("PASS" if min(p["w"], p["h"]) >= 1080 else "WARN", "size", f"{p['w']}x{p['h']} @ {p['fps']:.2f} fps")
+    add("PASS" if min(p["w"], p["h"]) >= 1080 else "WARN", "size", f"{p['w']}x{p['h']}")
+    add("PASS" if p["fps"] > 59.9 else "FAIL", "smooth", f"{p['fps']:.2f} fps: every film has 60 (`data-fps=\"60\"` on the root, or `render --fps 60`)")
 
     y, c = first_luma(path), frame0_contrast(path)
     res["first_frame_luma"], res["first_frame_contrast"] = y, c

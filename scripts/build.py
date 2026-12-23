@@ -21,7 +21,8 @@ teaser.json (paths are relative to the json file):
 Writes <out_dir>/index.html, assets/, hyperframes.json, CREDITS.md and build.json (the cut list), ready for
 `npx hyperframes check` and `npx hyperframes render`. --list prints the styles and music in the bank.
 """
-import json, os, random, re, shutil, subprocess, sys
+import hashlib, json, os, random, re, shutil, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -341,9 +342,10 @@ def main():
         return dst
 
     reframe = [False]
+    cutter, cutting = ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2))), {}          # up to a minute a clip on one core
 
     def footage(key, size, i, dur):
-        """a video slot for shot i: (src, the second it starts at). Zoom, focus or a clip shorter than the shot need a file of their own: cut out, and held on its last picture"""
+        """a video slot for shot i: (src, the second it starts at). Zoom, focus, fewer than 50 pictures a second or a clip shorter than the shot need a file of their own: cut out, and held on its last picture"""
         path, start = assets[key], begins(key)
         runs = probe_dur(path) or start + dur
         start = max(0.0, min(start, runs - dur))
@@ -354,17 +356,23 @@ def main():
         z, (fx, fy) = float(m.get("zoom", 1)), m.get("focus", [50, 50])
         if reframe[0]:  # tighter only while the total enlargement stays under 2x (past that it reads soft)
             z = max(z, min(z * 1.6, 2.0 / max(PW / size[0], PH / size[1])))
-        if z <= 1 and "focus" not in m and not short:
+        slow = pace(path) < 50          # the film has 60 pictures a second: the ones between two of the clip's own are made here
+        if z <= 1 and "focus" not in m and not short and not slow:
             return asset(key), start
         sw, sh = size
         cw, ch = (sh * PW / PH, sh) if sw / sh > PW / PH else (sw, sw * PH / PW)
         cw, ch = cw / max(z, 1), ch / max(z, 1)
         x, y = (sw - cw) * float(fx) / 100, (sh - ch) * float(fy) / 100
-        name = "assets/clip/s%d-%s.mp4" % (i, key)
-        os.makedirs(os.path.join(out, "assets", "clip"), exist_ok=True)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "%.3f" % start, "-t", "%.3f" % (dur + 0.1), "-i", path, "-an", "-vf",
-                        "crop=%d:%d:%d:%d,scale=%d:%d,tpad=stop_mode=clone:stop_duration=%.2f" % (int(cw) // 2 * 2, int(ch) // 2 * 2, x, y, PW, PH, dur), "-t", "%.3f" % (dur + 0.1),
-                        "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-pix_fmt", "yuv420p", os.path.join(out, name)], check=True)
+        fit = ["minterpolate=fps=60:mi_mode=mci:me_mode=bilat"] * slow + ["scale=%d:%d" % (PW, PH)]
+        if cw * ch > PW * PH:
+            fit.reverse()                # the slow step at the smaller size
+        vf = ",".join(["crop=%d:%d:%d:%d" % (int(cw) // 2 * 2, int(ch) // 2 * 2, x, y), *fit, "tpad=stop_mode=clone:stop_duration=%.2f" % dur])
+        st = os.stat(path)
+        same = hashlib.sha1(repr((os.path.abspath(path), st.st_size, st.st_mtime_ns, start, dur, vf)).encode()).hexdigest()[:8]
+        name = "assets/clip/%s-%s.mp4" % (key, same)          # cut again only when the clip or its place in the film changed
+        if name not in cutting and not os.path.exists(os.path.join(out, name)):
+            cutting[name] = cutter.submit(cut_clip, ["ffmpeg", "-v", "error", "-y", "-ss", "%.3f" % start, "-t", "%.3f" % (dur + 0.4), "-i", path, "-an", "-vf", vf, "-t", "%.3f" % (dur + 0.1),
+                                                     "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-pix_fmt", "yuv420p"], os.path.join(out, name))
         return name, 0.0
 
     def crop_css(key, size=None):
@@ -692,7 +700,7 @@ def main():
   </style>
 </head>
 <body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="%(len)s" data-width="%(W)d" data-height="%(H)d">
+<div id="root" data-composition-id="main" data-start="0" data-duration="%(len)s" data-width="%(W)d" data-height="%(H)d" data-fps="60">
 %(shots)s
 %(audio)s
 </div>
@@ -713,6 +721,10 @@ def main():
        "body_font": font_css(body.get("family", "Inter")), "disp_font": font_css(disp.get("family", "Inter")), "disp_w": disp.get("weight", 900),
        "font_rules": font_rules, "css": "\n".join(css_extra), "len": length, "shots": "\n".join(shots_html), "audio": "\n".join(audio_html),
        "init": json.dumps(init), "groups": json.dumps(groups), "families": json.dumps(sorted(fonts)), "fx": "\n  ".join(fx_js), "js": "\n  ".join(js).replace("</", "<\\/")}
+    if cutting:
+        print("cutting %d clips to 60 pictures a second, this can take minutes ..." % len(cutting), flush=True)
+    for x in cutting.values():
+        x.result()
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)
     with open(os.path.join(out, "hyperframes.json"), "w") as f:
@@ -741,6 +753,19 @@ def main():
 
 
 _dur = {}
+
+
+def cut_clip(cmd, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    subprocess.run(cmd + [dst + ".part.mp4"], check=True)
+    os.replace(dst + ".part.mp4", dst)          # a stopped run never leaves half a clip under the real name
+
+
+def pace(path):
+    """how many pictures a second a clip brings"""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", path], capture_output=True, text=True, errors="replace").stdout
+    a, b = (re.findall(r"\d+", r) + ["0", "1"])[:2]
+    return float(a) / (float(b) or 1)
 
 
 def probe_dur(path):

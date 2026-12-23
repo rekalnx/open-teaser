@@ -60,7 +60,7 @@ The styles are starting points. The shot list is a plain JSON file, and every sh
 
 ![One bottle in 23 kinds of shot](docs/shots.jpg)
 
-Also: 12 camera moves, 9 clip speeds, 25 coloured grounds, 7 tempos, 27 edit styles, 7 typefaces, 46 pieces of music with their lift and beat already measured, and a book on [cutting your own way](references/cuts.md). Any length from 6 to 180 seconds, 9:16.
+Also: 12 camera moves, 9 clip speeds, 25 coloured grounds, 7 tempos, 27 edit styles, 7 typefaces, 46 pieces of music with their lift and beat already measured, and a book on [cutting your own way](references/cuts.md). Any length from 6 to 180 seconds, 9:16, always 60 frames a second: what moves in a 25 or 30 fps clip is moved between its frames too.
 
 ## Install
 
@@ -119,8 +119,8 @@ python3 scripts/film.py final film.json
 ```bash
 cp -r templates/product-20s my-teaser
 cd my-teaser
-npx hyperframes render --quality draft -o out/draft.mp4
-npx hyperframes render --quality draft --variables '{"brand":"KORU","word":"CALM","accent":"#3DD6FF"}' -o out/koru.mp4
+npx hyperframes render --fps 60 --quality draft -o out/draft.mp4
+npx hyperframes render --fps 60 --quality draft --variables '{"brand":"KORU","word":"CALM","accent":"#3DD6FF"}' -o out/koru.mp4
 python3 ../scripts/qa.py out/draft.mp4 --cuts 3.31,5.01,6.71,9.39,11.73,13.86,17.32
 ```
 

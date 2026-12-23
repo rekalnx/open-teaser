@@ -137,12 +137,12 @@ def facts():
         far = lambda q: abs((np.degrees(np.arctan2(p[2], p[1]) - np.arctan2(q[2], q[1])) + 180) % 360 - 180)
         return [k for k in [*GROUNDS, "accent"] for q in [lab(ground(k))] if min(np.hypot(*p[1:]), np.hypot(*q[1:])) > 25 and far(q) < 28 and abs(p[0] - q[0]) < 35]
     out = dict(product=[], names=dict(lead=seat(F.behind(0)), wide=seat(F.wide()), near=seat(F.near(0))),
-               texture=[dict(src=c["src"], zoom=c.get("zoom", 1.), enlarged=c.get("zoom", 1.) * c["enlarged"] * max(W / c["w"], H / c["h"]), focus=[v / 100 for v in c.get("focus", [50, 50])], moment=c.get("moment"), spot=spot(c), long=c["n"] / F.SFPS, after=c.get("after")) for c in S["tex"]])
+               texture=[dict(src=c["src"], zoom=c.get("zoom", 1.), enlarged=c.get("zoom", 1.) * c["enlarged"] * max(W / c["w"], H / c["h"]), focus=[v / 100 for v in c.get("focus", [50, 50])], moment=c.get("moment"), spot=spot(c), long=c["n"] / c["fps"], after=c.get("after")) for c in S["tex"]])
     for c in S["prod"]:
         x0, y0, x1, y1 = c["bx"]
         dim = [k for k, p in POINTS.items() if F.murky(c, p)]
         own = c["small"][int(y0 / 8):int(y1 / 8) + 1, int(x0 / 8):int(x1 / 8) + 1]
-        out["product"].append(dict(clash=clash(c), own=float(np.median(own)), src=c["src"], moment=c.get("moment"), long=c["n"] / F.SFPS, after=c.get("after"), wide=c["wide"], black=c["black"], dim=dim, px=float(max(x1 - x0, y1 - y0) / c["enlarged"]), tall=float(y1 - y0), stand=bool(c.get("stand")), held=bool(c["mask"]) and c["top"] < y0 - .05 * (y1 - y0), mask=bool(c["mask"])))
+        out["product"].append(dict(clash=clash(c), own=float(np.median(own)), src=c["src"], moment=c.get("moment"), long=c["n"] / c["fps"], after=c.get("after"), wide=c["wide"], black=c["black"], dim=dim, px=float(max(x1 - x0, y1 - y0) / c["enlarged"]), tall=float(y1 - y0), stand=bool(c.get("stand")), held=bool(c["mask"]) and c["top"] < y0 - .05 * (y1 - y0), mask=bool(c["mask"])))
     return out
 
 

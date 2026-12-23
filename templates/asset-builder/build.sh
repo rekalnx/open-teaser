@@ -15,7 +15,7 @@ still() { # name shot w h raster|path colorway
 }
 clip() { # name shot seconds
   "$PY" "$SETUP" . comp "$1" "$2" 1080 1920 "$3" >/dev/null
-  npx hyperframes render -c "comp-$1.html" --quality delivery -o "pack/$1.mp4" 2>&1 | grep -E "rendered|rror"
+  npx hyperframes render -c "comp-$1.html" --fps 60 --quality delivery -o "pack/$1.mp4" 2>&1 | grep -E "rendered|rror"
 }
 still detail-b macro-cap 1800 2400 raster graphite
 still top top 2000 2000 raster graphite

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Film engine: vertical teasers (1080x1920, 30 fps) of any length from real footage, with sound.
+"""Film engine: vertical teasers (1080x1920, always 60 fps) of any length from real footage, with sound.
 
   python3 film.py prep   film.json             cut the clips, find the product outlines, write prep.jpg (look at it)
   python3 film.py list   [lights|cuts|...]     everything a film can be made of, in words
   python3 film.py show   film.json lights      the same as pictures, on your own product
   python3 film.py plan   film.json             the director writes a cut to cut.json, for you to change
   python3 film.py stills film.json [t ...]     one contact sheet, a frame per shot (or at the times given)
-  python3 film.py draft  film.json             whole film, half size, 15 fps, with sound
+  python3 film.py draft  film.json             a sketch to approve: whole film, half size, 15 fps, with sound
   python3 film.py final  film.json             whole film, full quality, with sound
 
 Options: --model STYLE   --length SECONDS   --seed N   --workers N   --out FILE     (they win over film.json)
@@ -41,7 +41,7 @@ except ImportError as e:
              "Elsewhere: python3 -m pip install numpy scipy opencv-python-headless pillow")
 
 cv2.setNumThreads(1)
-W, H, FPS, SFPS, END = 1080, 1920, 30, 25, 30.0
+W, H, FPS, SFPS, END = 1080, 1920, 60, 25, 30.0         # every film has 60 pictures a second; a clip keeps its own number, 25 when it does not say
 HERE = os.path.dirname(os.path.abspath(__file__))
 BANK, SFX = os.path.join(HERE, "..", "bank", "film"), os.path.join(HERE, "..", "bank", "sfx")
 FIXED = {"calm": dict(at=10.0, name=26.3, fade=26.8, music="calm-petrichor"), "rhythm": dict(at=9.0, name=26.25, fade=27.0, music="rhythm-nightfall", ticks=True),
@@ -239,6 +239,14 @@ def matrix(path):
     return ":in_color_matrix=bt709" if s.get("color_space", "unknown") == "unknown" and min(s.get("width", 0), s.get("height", 0)) >= 720 else ""
 
 
+def pace(path):
+    """how many pictures a second a clip brings, 60 at most"""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", path], capture_output=True, text=True, errors="replace")
+    a, _, b = r.stdout.strip().strip(",").partition("/")
+    v = float(a) / float(b or 1) if a.isdigit() and b != "0" else 0
+    return round(min(v, 60), 3) if v >= 10 else SFPS
+
+
 def first_frame(c, out):
     cmd = ["ffmpeg", "-v", "error", "-y"] + ([] if is_img(c) else ["-ss", str(c.get("from", 0))]) + ["-i", c["path"], "-frames:v", "1"] + (["-vf", "scale=iw:ih" + matrix(c["path"])] if matrix(c["path"]) else []) + [out]
     r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
@@ -311,7 +319,7 @@ def fill_screen(c, m, d):
             np.save(os.path.join(d, "way.npy"), way)         # measured here: later the moving picture on the screen would mislead it
     q = np.float32([[x / 100 * m["sw"] - m["x0"], y / 100 * m["h"]] for x, y in v["quad"]])
     w, h = int(max(np.hypot(*(q[1] - q[0])), np.hypot(*(q[2] - q[3])))), int(max(np.hypot(*(q[3] - q[0])), np.hypot(*(q[2] - q[1]))))
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-t", "8", "-vf", f"fps={SFPS},scale={w}:{h}:force_original_aspect_ratio=increase:out_color_matrix=bt601{matrix(src)},crop={w}:{h}", "-q:v", "2", os.path.join(d, "s%04d.jpg")], capture_output=True)
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-t", "8", "-vf", f"fps={m['fps']},scale={w}:{h}:force_original_aspect_ratio=increase:out_color_matrix=bt601{matrix(src)},crop={w}:{h}", "-q:v", "2", os.path.join(d, "s%04d.jpg")], capture_output=True)
     pics = sorted(os.path.join(d, f) for f in os.listdir(d) if re.fullmatch(r"s\d{4}\.jpg", f))          # on disk: 8 s of a 4K screen do not fit into the memory of a small laptop
     if not pics:
         die(f'{c["id"]}: ffmpeg could not read {v["src"]}: {r.stderr.decode(errors="replace").strip()[:200]}')
@@ -359,9 +367,9 @@ def reuse(work, d, of):
 
 
 def cut(c, work):
-    """8 s of frames at 25 fps, scaled to cover 1080x1920 (up to 1.5x that from bigger sources), cropped round the subject"""
+    """8 s of frames, scaled to cover 1080x1920 (up to 1.5x that from bigger sources), cropped round the subject"""
     st = os.stat(c["path"])
-    file = [2, c["path"], st.st_size, int(st.st_mtime), c.get("from", 0)]           # raise the first number when the cutting below changes
+    file = [3, c["path"], st.st_size, int(st.st_mtime), c.get("from", 0)]           # raise the first number when the cutting below changes
     v = c.get("screen")
     if v and isinstance(v, dict) and os.path.isfile(os.path.join(c["root"], str(v.get("src")))):       # a new recording under the old name
         s = os.stat(os.path.join(c["root"], v["src"]))
@@ -418,16 +426,17 @@ def cut_into(c, d, file, work):
     cw = min(sw, max(int(sh * W / H * 1.6), span(c, sw))) // 2 * 2
     x0 = int(min(max(cx - cw / 2, 0), sw - cw))
     vf = f"scale={sw}:{sh}:flags=lanczos:out_color_matrix=bt601{matrix(src)},crop={cw}:{sh}:{x0}:0"
+    fps = SFPS if is_img(c) else pace(src)
     cmd = ["ffmpeg", "-v", "error", "-y"]
     cmd += ["-i", src, "-frames:v", "1"] if is_img(c) else ["-ss", str(c.get("from", 0)), "-i", c["path"], "-t", "8"]
-    cmd += ["-vf", vf if is_img(c) else f"fps={SFPS}," + vf, "-q:v", "2", os.path.join(d, "%04d.jpg")]
+    cmd += ["-vf", vf if is_img(c) else f"fps={fps}," + vf, "-q:v", "2", os.path.join(d, "%04d.jpg")]
     of = file + [vf]
     known = not pair and not v and reuse(work, d, of)
     r = None if known else subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     n = len([f for f in os.listdir(d) if re.fullmatch(r"\d{4}\.jpg", f)])
     if not known and (r.returncode or not n):
         die(f'{c["id"]}: ffmpeg failed: {r.stderr.strip()[:300]}')
-    m = dict(n=n, w=cw, h=sh, x0=x0, sw=sw, enlarged=s, **({} if pair or v else {"of": of}))
+    m = dict(n=n, fps=fps, w=cw, h=sh, x0=x0, sw=sw, enlarged=s, **({} if pair or v else {"of": of}))
     if own:
         a = cv2.resize(a, (sw, sh), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
     if c.get("screen"):
@@ -569,7 +578,7 @@ def track(c, m):
     out[:, :, 2] *= 2
     k = np.hanning(9)[1:-1] / np.hanning(9)[1:-1].sum()
     low = np.convolve(np.array(share) < .14, np.ones(6), "valid") >= 6          # so few points agree on one movement that the product must be turning
-    lost = float(np.argmax(low)) / SFPS if low.any() else None
+    lost = float(np.argmax(low)) / c["fps"] if low.any() else None
     return lost, np.stack([np.convolve(np.pad(x, 3, mode="edge"), k, "valid") for x in out.reshape(len(out), 6).T], 1)
 
 def load_clips(sp, clips):
@@ -587,9 +596,10 @@ def load_clips(sp, clips):
             med = np.median(np.array([raw(d, i) for i in sorted({int(v) for v in np.linspace(1, c["n"], 9)})]), 0).astype(np.uint8)
             i = dict(p90=float(np.percentile(((med[::4, ::4] / 255.) ** 2.2).mean(2), 90)), moving=False, matte="")
             if c["n"] > 25:         # the second with the most movement, light changes left out: where to look for something that happens
-                g = [cv2.imread(os.path.join(d, f"{k:04d}.jpg"), cv2.IMREAD_REDUCED_GRAYSCALE_8).astype(np.float32) for k in range(1, c["n"] + 1, 3)]
+                step = round(c["fps"] * .12)
+                g = [cv2.imread(os.path.join(d, f"{k:04d}.jpg"), cv2.IMREAD_REDUCED_GRAYSCALE_8).astype(np.float32) for k in range(1, c["n"] + 1, step)]
                 v = np.convolve([np.abs((b - b.mean()) - (a - a.mean())).mean() for a, b in zip(g, g[1:])], np.ones(3) / 3, "same")
-                i["busy"] = round(float((np.argmax(v) + .5) * 3 / SFPS), 1) if v.max() > 1.6 * np.median(v) + .15 else None
+                i["busy"] = round(float((np.argmax(v) + .5) * step / c["fps"]), 1) if v.max() > 1.6 * np.median(v) + .15 else None
             if c.get("box"):        # how bright its own strong colour already is: dark footage is raised, but never until a red car turns pink
                 x0, y0, x1, y1 = [int(max(0, v)) for v in c["bx"]]
                 v = (med[y0:y1:4, x0:x1:4].reshape(-1, 3) / 255.) ** 2.2
@@ -633,7 +643,7 @@ def raw(d, i):
 def index(c, t):
     """clip time to a frame number; short clips play back and forth"""
     n = c["n"]
-    f = (t * SFPS) % (2 * (n - 1))
+    f = (t * c["fps"]) % (2 * (n - 1))
     return f if f <= n - 1 else 2 * (n - 1) - f
 
 
@@ -641,16 +651,46 @@ def follow(c, M, t):
     """the camera M for anything that belongs to the outline, moved along with the product"""
     if c["track"] is None:
         return M
-    A = c["track"][int(round(index(c, t)))].reshape(2, 3)
+    i = index(c, t)
+    j = min(int(i), len(c["track"]) - 2)
+    A = lerp(c["track"][j], c["track"][j + 1], i - j).reshape(2, 3)
     return np.float32(np.c_[M[:, :2] @ A[:, :2], M[:, :2] @ A[:, 2] + M[:, 2]])
 
 
 def trusted(c, t):
     """0 to 1: does the outline still fit at clip second t? A product that turns loses it, and its edge light fades with it"""
-    return 1. if c.get("lost") is None else cl((c["lost"] - index(c, t) / SFPS) / .3 + .5)
+    return 1. if c.get("lost") is None else cl((c["lost"] - index(c, t) / c["fps"]) / .3 + .5)
 
 
 LIN = (np.arange(256, dtype=np.float32) / 255) ** 2.2
+
+
+@functools.lru_cache(4)
+def drift(d, i):
+    """how far each point moves from source frame i to the next one, and back from there, at a quarter of the size; nothing where that does not explain the change"""
+    a, b = (cv2.cvtColor(cv2.resize(raw(d, k), None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY) for k in (i, i + 1))
+    o = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    go, back = o.calc(a, b, None), o.calc(b, a, None)
+    near = lambda q: cv2.GaussianBlur(cv2.absdiff(q, a).astype(np.float32), (0, 0), 6)
+    was = near(b)
+    k = np.clip((was - near(shifted(b, go))) / (was + .3) * 4 - .6, 0, 1)[..., None]
+    return go * k, back * k
+
+
+def shifted(im, by):
+    h, w = im.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    return cv2.remap(im, x + by[..., 0], y + by[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def between(d, i, u):
+    """the picture at u (0 to 1) between source frames i and i + 1: what moves is moved, so a hand has one edge there, not two"""
+    a, b, u = raw(d, i), raw(d, i + 1), float(u)         # a NumPy number would turn the maps into doubles, which remap does not take
+    go, back = drift(d, i)
+    far = lambda v: cv2.resize(v, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_LINEAR) * 4
+    if max(np.abs(go).max(), np.abs(back).max()) > .1:
+        a, b = shifted(a, far(u * u * back - (1 - u) * u * go)), shifted(b, far((1 - u) ** 2 * go - u * (1 - u) * back))
+    return cv2.addWeighted(a, 1 - u, b, u, 0)
 
 
 def frame(c, t):
@@ -661,9 +701,7 @@ def frame(c, t):
     f = index(c, t)
     i = min(int(f), n - 2)
     u = f - i
-    a = raw(c["dir"], i + 1)
-    if u > .05:
-        a = cv2.addWeighted(a, 1 - u, raw(c["dir"], i + 2), u, 0)
+    a = raw(c["dir"], i + 1) if u < .03 else raw(c["dir"], i + 2) if u > .97 else between(c["dir"], i + 1, u)
     return cv2.LUT(a, LIN * np.float32(c["gain"]))
 
 
@@ -1322,7 +1360,7 @@ def edit(t):
     t0, f, tr = segs[i]
     im = f(t, t - t0)
     if tr and t < t0 + tr[1]:
-        S["dp"] = .5 / FPS / S["sub"] / tr[1] if S.get("sub", 1) > 1 else 0          # what one part of a blurred frame lasts, measured in this transition
+        S["dp"] = SHUTTER / S["sub"] / tr[1] if S.get("sub", 1) > 1 else 0          # what one part of a blurred frame lasts, measured in this transition
         p, old = (t - t0) / tr[1], segs[i - 1][1](t, t - segs[i - 1][0])
         im = tr[2](old, im, p) if len(tr) > 2 and callable(tr[2]) else iris(old, im, p, *tr[2]) if tr[0] == "iris" else slit(old, im, p) if tr[0] == "slit" else push(old, im, p, tr[2]) if tr[0] == "push" else old * (1 - ss(p)) + im * ss(p)
     return im * (1 - ss(prog(t, END - .45, .45)))
@@ -1353,7 +1391,7 @@ def grain():
     return cv2.GaussianBlur(np.random.default_rng(3).standard_normal((H + 240, W + 240), np.float32), (0, 0), .7) * .034
 
 
-def grade(im, n, tone=TONE, vig=None, coarse=1, hue=None, shade=None):
+def grade(im, t, tone=TONE, vig=None, coarse=1, hue=None, shade=None):
     """texture, bloom, film curve, vignette, grain. A look hands in its own curve, vignette, amount of grain and colour of the shadows"""
     im = im.astype(np.float32)
     s = cv2.resize(im, (qw, qh), interpolation=cv2.INTER_AREA)
@@ -1364,7 +1402,7 @@ def grade(im, n, tone=TONE, vig=None, coarse=1, hue=None, shade=None):
     im = cv2.add(im, cv2.resize(cv2.GaussianBlur(h, (0, 0), 9) * np.array([.35, .45, .62], np.float32) + cv2.GaussianBlur(h, (0, 0), 34) * np.array([.22, .24, .26], np.float32), (W, H)))
     im = tone[cv2.multiply(im, VIG3 if vig is None else vig, scale=1.15 * 65535 / 4, dtype=cv2.CV_16U)]
     l = cv2.transform(im, np.full((1, 3), 1 / 3, np.float32))
-    y, x = np.random.default_rng(n).integers(0, 240, 2)
+    y, x = np.random.default_rng(int(t * 30 + 1e-6)).integers(0, 240, 2)           # grain stays for two pictures: finer it only costs file size
     d = 1 - l
     a = cv2.multiply(grain()[y:y + H, x:x + W], (.35 + 2 * l * d) * coarse) - .12 * l
     d = d * d * d
@@ -1376,14 +1414,17 @@ def grade(im, n, tone=TONE, vig=None, coarse=1, hue=None, shade=None):
     return cv2.convertScaleAbs(cv2.max(im.astype(np.float32), 0.), alpha=255)
 
 
+SHUTTER = 1 / 120           # seconds of movement in one picture
+
+
 def render(t, sub):
     S["sub"] = sub
-    im = sum(scene(min(t + j / sub * .5 / FPS, END - 1e-3)) for j in range(sub)) / sub
+    im = sum(scene(min(t + j / sub * SHUTTER, END - 1e-3)) for j in range(sub)) / sub
     lk = S["film"].get("look")
     if lk and lk != "mono":
         import looks
-        return looks.graded(im, int(t * FPS), lk)
-    return grade(mono(im) if lk else im, int(t * FPS))
+        return looks.graded(im, t, lk)
+    return grade(mono(im) if lk else im, t)
 
 
 def job(a):
@@ -1717,7 +1758,7 @@ def prep(sp, clips):
                 q = q[:, max(0, (q.shape[1] - q.shape[0] * a // 180) // 2):][:, :q.shape[0] * a // 180]
                 q = cv2.resize(q, (min(a, max(1, q.shape[1] * 180 // q.shape[0])), 180), interpolation=cv2.INTER_AREA)
                 q = cv2.copyMakeBorder(q, 0, 0, 0, a - q.shape[1], cv2.BORDER_CONSTANT)
-                cv2.putText(q, f"{k / SFPS:.1f}s", (3, 13), 0, .4, (0, 255, 255), 1, cv2.LINE_AA)
+                cv2.putText(q, f"{k / c['fps']:.1f}s", (3, 13), 0, .4, (0, 255, 255), 1, cv2.LINE_AA)
                 row.append(q)
             im = np.vstack([im, np.hstack(row[:4]), np.hstack(row[4:])])
         else:
@@ -1830,8 +1871,12 @@ def shot_times(segs):
     return [round(min(a + (b - a) * .62, END - 1), 2) for a, b in zip(e, e[1:])] + [END - 1.4]
 
 
-def check(f):
-    """what a machine can see: length, black frames, loudness"""
+def check(f, final=False):
+    """what a machine can see: 60 pictures a second in a final film, black frames, loudness"""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", f], capture_output=True, text=True).stdout.strip().strip(",")
+    smooth = not final or r == "60/1"
+    if final:
+        print("PASS  60 pictures a second" if smooth else f"FAIL  {r} pictures a second: a film has 60")
     e = subprocess.run(["ffmpeg", "-hide_banner", "-i", f, "-vf", "blackdetect=d=0.1:pix_th=0.06", "-an", "-f", "null", "-"], capture_output=True, text=True, errors="replace").stderr
     black = [float(x) for x in re.findall(r"black_start:([\d.]+)", e)]
     black = [x for x in black if .4 < x < END - .7]
@@ -1850,7 +1895,7 @@ def check(f):
     hole = [float(t) for t in re.findall(r"silence_start: (-?[\d.]+)", e)]
     hole = [f"{max(0, t):.1f}" for t in hole if t < S["film"]["name"]]
     print(("FAIL  no sound from " + ", ".join(hole) + " s") if hole else "PASS  no hole in the sound")
-    return not black and not hole and -16 < l < -13
+    return smooth and not black and not hole and -16 < l < -13
 
 
 def main():
@@ -1903,7 +1948,7 @@ def main():
         for k in range(0, len(ts), 8):
             print(f"row {k // 8 + 1}:", " ".join(f"{t:g}" for t in ts[k:k + 8]))
         return print("look at", out)
-    fps, sub, size = (15, 1, (540, 960)) if a.cmd == "draft" else (FPS, 3, None)
+    fps, sub, size = (15, 1, (540, 960)) if a.cmd == "draft" else (FPS, 2, None)
     out = a.out or base + ("-draft.mp4" if a.cmd == "draft" else ".mp4")
     stem, ext = os.path.splitext(out)
     part, wav = stem + ".part" + (ext or ".mp4"), stem + ".part.wav"      # the film gets its name when it is whole and checked: a stopped run leaves an earlier one alone
@@ -1928,7 +1973,7 @@ def main():
         ff.stdin.close()
         if ff.wait():
             die("ffmpeg failed while writing the film")
-        ok = check(part)
+        ok = check(part, a.cmd == "final")
     except BaseException as e:
         ff.kill()
         ff.wait()

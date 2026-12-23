@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Self-check for film.py on made-up material: python3 test_film.py   (two minutes on a desktop, much longer on a small laptop: run it in the background; also proves the install)
 
-test_film.py NAME runs one part only: fixed, free, bank, clips, joins, shapes, sound, safety.
+test_film.py NAME runs one part only: fixed, free, bank, clips, smooth, joins, shapes, sound, safety.
 The worst pack on purpose: flat drawings as photos, no textures, no air, no date.
 """
 import json
@@ -479,7 +479,41 @@ def clips(d):
     assert (v["width"], v["pix_fmt"], v["color_range"], v["color_space"]) == (540, "yuv420p", "tv", "bt709") and abs(float(v["duration"]) - 6) < .1 and abs(float(a["duration"]) - 6) < .1, tags
 
 
-PARTS = [free, fixed, bank, clips, joins, shapes, safety, sound]
+def smooth(d):
+    """60 pictures a second, each one new: clips keep their own rate, what moves in them moves between their frames too"""
+    spec, write = brief(d)
+    film, _, _ = engine()
+    skin = cv2.resize(np.random.default_rng(1).integers(20, 235, (12, 8, 3), np.uint8), (200, 300), interpolation=cv2.INTER_CUBIC)
+
+    def shot(x):
+        im = np.full((960, 540, 3), 170, np.uint8)
+        return cv2.warpAffine(skin, np.float32([[1, 0, x], [0, 1, 330]]), (540, 960), dst=im, borderMode=cv2.BORDER_TRANSPARENT)
+    for rate in 30, 60, 120:
+        p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "540x960", "-r", str(rate), "-i", "-", "-crf", "8", "-pix_fmt", "yuv420p", os.path.join(d, f"go{rate}.mp4")], stdin=subprocess.PIPE)
+        for i in range(rate):
+            p.stdin.write(shot(40 + 240 * i / rate).tobytes())
+        p.stdin.close()
+        assert not p.wait()
+    assert [film.pace(os.path.join(d, f"go{r}.mp4")) for r in (30, 60, 120)] == [30, 60, 60], "a clip loses its own frames"
+    box = dict(box=[5, 33, 47, 68], outline=False)
+    write(product=[{"src": "go30.mp4", **box}, {"src": "go60.mp4", **box}], length=6, model="studio")
+    film.setup(spec)
+    c, fine = film.load_clips(*film.read_spec(spec))
+    got, true, a, b = (film.frame(k, t) / k["gain"] for k, t in ((c, 10.5 / 30), (fine, 21 / 60), (c, 10 / 30), (c, 11 / 30)))
+    off = lambda q: float(np.abs(q - true).mean())
+    assert off(got) < .5 * off((a + b) / 2), f"between two frames of a clip everything is double: {off(got):.4f} off, a plain mix {off((a + b) / 2):.4f}"
+    assert film.FPS == 60
+    s = [x[0] for x in film.S["segs"]] + [film.END]
+    t = max(zip(s, s[1:]), key=lambda v: v[1] - v[0])[0] + .8
+    pics = [cv2.resize(film.scene(t + i / 60), (270, 480), interpolation=cv2.INTER_AREA) for i in range(9)]
+    step = [float(np.abs(p - q).mean()) for p, q in zip(pics, pics[1:])]
+    assert min(step) > .3 * max(step) > 0, f"pictures come twice: {step}"
+    slow = os.path.join(d, "slow.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(d, "go30.mp4"), "-f", "lavfi", "-i", "sine=d=1", "-shortest", slow], check=True)
+    assert not film.check(slow, True), "a film with 30 pictures a second passes as finished"
+
+
+PARTS = [free, fixed, bank, clips, smooth, joins, shapes, safety, sound]
 
 
 def part(f):

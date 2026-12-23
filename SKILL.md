@@ -4,7 +4,7 @@ description: Make product teaser, launch, coming-soon and promo videos from the 
 license: MIT
 compatibility: Any agent that can run shell commands, read and write files, and look at images. Needs Python 3 with numpy, scipy, opencv and pillow, plus ffmpeg; the HyperFrames composer also needs Node 22.19 or newer and internet. Linux, macOS, Windows.
 metadata:
-  version: "5.3.1"
+  version: "5.4.0"
   author: rekalnx
   hermes:
     tags: [creative, video, teaser, launch, promo, motion-graphics, hyperframes, gsap]
@@ -24,6 +24,15 @@ A teaser sells curiosity, not features: one idea, very few words, the product ha
 - **You must be able to look at pictures** (`prep.jpg`, the stills, the contact sheets). If you cannot open an image, say so and have the person check each sheet.
 - **Long commands**: renders take minutes. If your shell stops a command after a while, start it in the background, write its output to a file, and look in.
 - **Closed-off shells**: if installing, writing a file or going online is refused, ask the person for that permission instead of working around it.
+
+## 60 pictures a second, always
+
+**Every film that goes to the person has 60 fps**: every length, every style, both engines. Nobody has to ask for it, and it is never lowered to save time, memory or file size; for those there are fewer workers, a shorter film, or a smaller copy that also has 60.
+
+- `film.py final` renders 60 and stops with FAIL on anything else. The composer's pages carry `data-fps="60"`, and `scripts/qa.py` fails a film below it.
+- `film.py draft` is a sketch with 15 pictures a second, for order, words and sound. Say so when you send it, and never hand it over as the film.
+- Making a smaller copy or converting it (`ffmpeg`)? Keep the rate: no `-r 30`, no `fps=30`. Check with `ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate -of csv=p=0 FILE`: it must say `60/1`.
+- Clips may come with 24, 25 or 30: both engines make the pictures between them. Clips filmed with 60 look best, so ask for that setting when somebody still has to film.
 
 ## Which engine
 
@@ -96,11 +105,11 @@ Set `HYPERFRAMES_NO_TELEMETRY=1` and `DO_NOT_TRACK=1` in the shell before any `n
 6. **Check** - in the project: `npx hyperframes check`. Fix every error. Expected and fine: `nested_structure_needs_subcomposition`, `timeline_track_too_dense`, info-level `container_overflow`. Must fix when reported as errors (info-level lines from a style's own dissolves are fine; look at the frame): `outside_safe_zone`, `text_below_floor`, `text_occluded`, `page_error`, `console_warning` (shorten the copy, or change the shot's `size`/`pos` in a copy of the style).
 7. **Render and QA** -
    ```bash
-   npx hyperframes render --quality draft -o out.mp4
+   npx hyperframes render --fps 60 --quality draft -o out.mp4
    python3 SKILL_DIR/scripts/qa.py out.mp4      # reads the cuts from build.json
    ```
    Fix every FAIL, weigh every WARN, then **look at the contact sheet** it writes, every frame, against `references/qa.md`, the template tells at the end of `references/craft.md` and "The bar" in `bank/styles/README.md`. Do the three-frame test (first frame, densest frame, end card: one film, one idea?). A frame that reads as a slideshow, a blown-out photo, unreadable type or an empty frame is a fail even when qa.py passes. To fix: another `--seed`, another style, or a copy of the style JSON with the shot changed: keep the copy next to `teaser.json` and set `"style": "my-style.json"` (move it into `bank/styles/` only if it clears the bar).
-8. **Final render and delivery** - `npx hyperframes render --crf 20 -o <name>.mp4` (20 s at `--crf 20` is about 15-40 MB; use `--crf 23` if that is more than the chat app takes, 50 MB for a Telegram bot), run `qa.py` once more, then hand over the file: its full path, or in a chat app as a document, not as a chat video, which gets squeezed (Hermes on Telegram: `[[as_document]]` on the last line). The delivery note says: length, aspect, style and concept in one line, the music credit from the project's `CREDITS.md` to paste into the caption when the track is CC BY, and every placeholder still in it (type-only wordmark, invented date, soft slots).
+8. **Final render and delivery** - `npx hyperframes render --fps 60 --crf 20 -o <name>.mp4` (20 s at `--crf 20` is about 15-40 MB; use `--crf 23` if that is more than the chat app takes, 50 MB for a Telegram bot), run `qa.py` once more, then hand over the file: its full path, or in a chat app as a document, not as a chat video, which gets squeezed (Hermes on Telegram: `[[as_document]]` on the last line). The delivery note says: length, aspect, style and concept in one line, the music credit from the project's `CREDITS.md` to paste into the caption when the track is CC BY, and every placeholder still in it (type-only wordmark, invented date, soft slots).
 
 ## Teaser laws (composer; from 10 measured brand teasers and published practice; numbers and grades in `references/craft.md`)
 

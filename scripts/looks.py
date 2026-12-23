@@ -107,17 +107,17 @@ def dyed(name, accent):
     return np.uint8(np.clip(PchipInterpolator(np.linspace(0, 1, len(d)), np.float64(d))(np.linspace(0, 1, 256)), 0, 1) * 255 + .5)[None]
 
 
-def graded(im, n, name):
+def graded(im, t, name):
     g = LOOKS[name][0]
     if g is None:
-        return F.grade(im, n)
+        return F.grade(im, t)
     im = im.astype(np.float32)
     if g.get("sat", 1) != 1:
         l = im.mean(2, keepdims=True)
         im = l + (im - l) * g["sat"]
     im = np.maximum(im * (np.array(g.get("tint", (1, 1, 1)), np.float32) * g.get("exposure", 1)), 0)
     tone, vig = curve(name)
-    im = F.grade(im, n, tone, vig, g.get("grain", 1), g.get("tone"), g.get("shade"))
+    im = F.grade(im, t, tone, vig, g.get("grain", 1), g.get("tone"), g.get("shade"))
     if "dye" in g:
-        im = cv2.convertScaleAbs(cv2.LUT(im, dyed(name, S["spec"].get("accent"))), alpha=1 - F.ss(F.prog(n / F.FPS, F.END - .45, .45)))       # a coloured black is not the end of the film: the last fade still reaches black
+        im = cv2.convertScaleAbs(cv2.LUT(im, dyed(name, S["spec"].get("accent"))), alpha=1 - F.ss(F.prog(t, F.END - .45, .45)))       # a coloured black is not the end of the film: the last fade still reaches black
     return im

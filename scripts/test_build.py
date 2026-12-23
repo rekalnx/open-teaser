@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-check of the composer (build.py) on made-up pictures: every style, thin packs, phone clips, hostile copy. About a minute.
+"""Self-check of the composer (build.py) on made-up pictures: every style, thin packs, phone clips, hostile copy. Two to three minutes.
 
 usage: python3 test_build.py
 """
@@ -41,6 +41,7 @@ def colour(path, at=0.5):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)
     kit = open(os.path.join(HERE, "..", "bank", "kit", "teaser-kit.js"), encoding="utf-8").read()
     kit = {k: set(re.findall(r'\b%s\("(\w+)"' % SHELF.get(k, "-") + r"|TK\.%s\.(\w+) = " % k, kit)) for k in ("move", "trans", "type", "end", "fx", "rig")}
     kit = {k: {a or b for a, b in v} for k, v in kit.items()}
@@ -87,11 +88,15 @@ def main():
             assert code == 0, said
             r, g, b_ = colour(os.path.join("phone" + f[:1], re.search(r'assets/clip/[^"]*', html)[0]))
             assert g > 200 and r < 60, "a phone clip is cropped in the wrong place in " + f
+            rate = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", os.path.join("phone" + f[:1], re.search(r'assets/clip/[^"]*', html)[0])], capture_output=True, text=True).stdout.strip()
+            assert 'data-fps="60"' in html and rate == "60/1", "a film or its clip has fewer than 60 pictures a second: " + rate
+        code, said, *_ = build(d, "phone1", format="16:9", assets=full({"src": "phone.mp4", "zoom": 2, "focus": [50, 50]}))
+        assert code == 0 and "cutting" not in said, "a second build cuts the same clip again"
         code, said, b, html = build(d, "short", assets=full("short.mp4"))
         v = re.search(r'<video[^>]*src="([^"]*)"[^>]*data-duration="([\d.]+)"', html)
         runs = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", os.path.join("short", v[1])], capture_output=True, text=True).stdout)
         assert runs >= float(v[2]) and "last picture is held" in said, "a short clip leaves a hole"
-        print("PASS  footage: a new clip replaces the old one, phone clips keep their middle, a short clip is held")
+        print("PASS  footage: a new clip replaces the old one, phone clips keep their middle, a short clip is held, all with 60 fps")
 
         code, said, b, html = build(d, "bad", style="swiss-grid", assets=three, copy={**COPY, "word": "</script><img/src=x onerror=boom()>", "hook": "<b>hi</b>"})
         assert code == 0 and "<img/src=x" not in html.split("</head>")[1].replace("&lt;img", "").replace("<\\/script><img/src=x", "").replace("<\\/SCRIPT><IMG/SRC=X", ""), "copy runs as code"
